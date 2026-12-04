@@ -12,6 +12,8 @@ import yaml
 NS = "idea-validator"
 BASE = Path(__file__).parent / "base"
 TAG = "set-by-deploy"
+# Docker Desktop host gateway as seen from the kind node (`getent hosts host.docker.internal`); override for other hosts.
+LLM_HOST_CIDR = "192.168.65.254/32"
 
 # name: (replicas, extra env, volumes, resources override, tier)
 SERVICES: dict[str, dict] = {
@@ -656,6 +658,21 @@ def main() -> None:
                         ],
                         "ports": [{"protocol": "TCP", "port": 443}],
                     }
+                ],
+            },
+        ),
+        # LLM egress: the hosted-model stand-in (Ollama) runs on the developer host, reached through Docker Desktop's
+        # host gateway. Only the three LLM-calling services (ideation, scorer, critic) may reach ONE address on ONE port.
+        # Everything else stays blocked from the internet; M5 (tools) remains the only service with general egress.
+        "allow-llm-egress.yaml": np(
+            "allow-llm-egress",
+            {
+                "podSelector": {
+                    "matchExpressions": [{"key": "app", "operator": "In", "values": ["ideation", "scorer", "critic"]}]
+                },
+                "policyTypes": ["Egress"],
+                "egress": [
+                    {"to": [{"ipBlock": {"cidr": LLM_HOST_CIDR}}], "ports": [{"protocol": "TCP", "port": 11434}]}
                 ],
             },
         ),

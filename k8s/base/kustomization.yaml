@@ -17,6 +17,7 @@ resources:
 - networkpolicies/allow-ingress-to-gateway.yaml
 - networkpolicies/allow-tools-internet.yaml
 - networkpolicies/allow-model-import.yaml
+- networkpolicies/allow-llm-egress.yaml
 - networkpolicies/allow-prometheus-scrape.yaml
 configMapGenerator:
 - name: verdict-config

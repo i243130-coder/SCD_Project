@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from ivcommon.schemas.core import EvidenceItem
 
-from .index import Chunk, MemoryIndex, tokens
+from .index import Chunk, Index, tokens
 from .rerank import LexicalReranker, Reranker
 
 Mode = Literal["keyword", "vector", "hybrid", "hybrid_rerank"]
@@ -33,7 +33,7 @@ def best_quote(text: str, query: str, limit: int = 300) -> str:
 
 
 def search_chunks(
-    idx: MemoryIndex,
+    idx: Index,
     query: str,
     k: int = 10,
     filters: dict[str, Any] | None = None,
@@ -50,10 +50,10 @@ def search_chunks(
         order = [i for i, _ in rrf(kw, vec)]
         if mode == "hybrid_rerank":
             top = order[:30]
-            scores = (reranker or LexicalReranker()).score(query, [idx.chunks[i] for i in top])
+            scores = (reranker or LexicalReranker()).score(query, [idx.chunk(i) for i in top])
             rrf_pos = {i: p for p, i in enumerate(top)}
             order = [i for i, _ in sorted(zip(top, scores, strict=False), key=lambda x: (-x[1], rrf_pos[x[0]]))]
-    return [idx.chunks[i] for i in order[:k]]
+    return [idx.chunk(i) for i in order[:k]]
 
 
 def dedupe_cards(chunks: list[Chunk], k: int) -> list[Chunk]:

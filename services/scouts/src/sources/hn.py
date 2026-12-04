@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import html
+import re
 from datetime import UTC, datetime
 
 from .base import RawItem, Source
 
+_TAGS = re.compile(r"<[^>]+>")
 ALGOLIA = "https://hn.algolia.com/api/v1/search_by_date"
 
 
@@ -42,7 +45,9 @@ class HackerNews(Source):
                             external_id=str(h["objectID"]),
                             url=h.get("url") or f"https://news.ycombinator.com/item?id={h['objectID']}",
                             title=h.get("title") or "",
-                            text=h.get("story_text") or h.get("title") or "",
+                            text=html.unescape(_TAGS.sub(" ", h.get("story_text") or "")).strip()
+                            or h.get("title")
+                            or "",
                             published_at=datetime.fromtimestamp(ts, UTC).date().isoformat() if ts else None,
                             extra={"kind": tag, "points": h.get("points", 0)},
                         )
