@@ -87,5 +87,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", required=True, choices=[*SOURCES, "all"])
     ap.add_argument("--max-pages", type=int, default=5)
+    ap.add_argument("--query", default=None, help="topic/keyword query (bypasses the cursor)")
     a = ap.parse_args()
-    print(json.dumps(asyncio.run(run_sources(list(SOURCES) if a.source == "all" else [a.source], None, a.max_pages))))
+    print(json.dumps(asyncio.run(run_sources(list(SOURCES) if a.source == "all" else [a.source], a.query, a.max_pages))))

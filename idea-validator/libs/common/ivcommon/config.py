@@ -55,6 +55,14 @@ class Settings(BaseSettings):
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
 
+    @property
+    def sync_sqlalchemy_url(self) -> str:
+        """Blocking (psycopg 3) URL for the KB tables and traces_index; same database as `sqlalchemy_url`."""
+        return (
+            f"postgresql+psycopg://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
 
 @lru_cache
 def get_settings() -> Settings:
