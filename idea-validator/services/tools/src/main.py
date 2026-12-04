@@ -5,6 +5,7 @@ allow-list -> page budget (per X-Run-Id) -> robots.txt -> cache -> rate limit ->
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from typing import Any
@@ -123,7 +124,7 @@ async def fetch(req: FetchRequest, x_run_id: str | None = Header(default=None)) 
         raise HTTPException(502, f"upstream error: {e.__class__.__name__}") from e
 
     ctype = resp.headers.get("content-type", "")
-    clean = sanitise(resp.text, is_html="html" in ctype)
+    clean = await asyncio.to_thread(sanitise, resp.text, is_html="html" in ctype)  # keep the loop responsive
     if clean.flagged:
         INJECTIONS.labels("tools").inc(len(clean.injection_flags))
     out = FetchResponse(
