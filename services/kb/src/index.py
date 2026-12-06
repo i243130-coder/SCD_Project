@@ -1,31 +1,50 @@
-"""In-process hybrid index: BM25 keyword index + dense vectors. Chunks always keep their card id (`card_x#cN`).
+"""Hybrid index: keyword (BM25) + dense vectors. Chunks always keep their card id (`card_x#cN`).
 
-Backends: this in-memory index is used for tests, the CI retrieval gate and small deployments (loaded from the
-card snapshot). The Postgres FTS + Qdrant backends implement the same `Index` methods (see README / PROGRESS).
+`Index` is the interface `search.py`, `freshness.py` and the API use. Backends (env KB_BACKEND):
+- `memory` (default; tests, the CI retrieval gate, small deployments): `MemoryIndex`, loaded from the card snapshot.
+- `postgres`: `pg_backend.StoreIndex` -- Postgres full-text search for the keyword side, Qdrant for the vector side.
+Both return `(position, score)` rankings, so fusion, rerank, filters and citations are the same code for both.
 """
 
 from __future__ import annotations
 
 import gzip
-import hashlib
 import json
 import math
-import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-STOP = set(
-    "a an the and or of to in on for with is are was were be it this that by as at from not no your you "
-    "we our i my can do does how what".split()
+from ivcommon.kbtext import (  # re-exported: the rest of the service and the eval harness import them from here
+    STOP,
+    Embedder,
+    FastEmbedder,
+    HashingEmbedder,
+    card_chunks,
+    card_niche,
+    chunk_text,
+    tokens,
 )
-TOKEN = re.compile(r"[a-z0-9]+")
+from ivcommon.kbtext import to_date as _d
+from ivcommon.kbtext import to_datetime as _dt
 
-
-def tokens(text: str) -> list[str]:
-    return [t for t in TOKEN.findall(text.lower()) if t not in STOP and len(t) > 1]
+__all__ = [
+    "STOP",
+    "Chunk",
+    "Embedder",
+    "FastEmbedder",
+    "HashingEmbedder",
+    "Index",
+    "MemoryIndex",
+    "chunk_text",
+    "load_snapshot",
+    "make_chunks",
+    "matches",
+    "tokens",
+]
 
 
 @dataclass
@@ -42,46 +61,53 @@ class Chunk:
     toks: list[str] = field(default_factory=list)
 
 
-class Embedder(Protocol):
-    dim: int
+class Index(Protocol):
+    """What search, stats and the API need from a backend. Rankings are lists of (position, score);
+    `chunk(position)` resolves a position to its Chunk."""
 
-    def embed(self, texts: list[str]) -> list[list[float]]: ...
-
-
-class HashingEmbedder:
-    """Dependency-free embedder: hashed unigrams + bigrams, sublinear tf, L2-normalised (dim 384).
-    Swap for fastembed `BAAI/bge-small-en-v1.5` with EMBEDDER=fastembed."""
-
-    dim = 384
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        out = []
-        for t in texts:
-            v = [0.0] * self.dim
-            tk = tokens(t)
-            feats = tk + [f"{a}_{b}" for a, b in zip(tk, tk[1:], strict=False)]
-            for f, n in Counter(feats).items():
-                h = int(hashlib.md5(f.encode()).hexdigest(), 16)
-                v[h % self.dim] += (1 if (h >> 9) & 1 else -1) * (1 + math.log(n))
-            norm = math.sqrt(sum(x * x for x in v)) or 1.0
-            out.append([x / norm for x in v])
-        return out
+    def keyword(self, query: str, n: int = 50, filters: dict[str, Any] | None = None) -> list[tuple[int, float]]: ...
+    def vector(self, query: str, n: int = 50, filters: dict[str, Any] | None = None) -> list[tuple[int, float]]: ...
+    def chunk(self, pos: int) -> Chunk: ...
+    def card(self, card_id: str) -> dict[str, Any] | None: ...
+    def lookup(self, chunk_ids: list[str]) -> dict[str, str]: ...
+    def all_cards(self) -> Iterable[dict[str, Any]]: ...
+    def n_cards(self) -> int: ...
+    def n_chunks(self) -> int: ...
 
 
-class FastEmbedder:
-    dim = 384
-
-    def __init__(self, model: str = "BAAI/bge-small-en-v1.5") -> None:
-        from fastembed import TextEmbedding  # optional dependency
-
-        self.m = TextEmbedding(model)
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        return [list(map(float, v)) for v in self.m.embed(texts)]
+def make_chunks(c: dict[str, Any]) -> list[Chunk]:
+    return [
+        Chunk(
+            chunk_id=cid,
+            card_id=c["id"],
+            text=text,
+            source=c["source"],
+            url=c["url"],
+            name=c["name"],
+            niche=card_niche(c),
+            published_at=_d(c.get("published_at")),
+            fetched_at=_dt(c.get("fetched_at")),
+            toks=tokens(text),
+        )
+        for cid, text in card_chunks(c)
+    ]
 
 
 def cosine(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b, strict=False))
+
+
+def matches(ch: Chunk, f: dict[str, Any]) -> bool:
+    """Filter semantics shared by every backend: a date filter excludes chunks without a published date."""
+    if f.get("source") and ch.source not in f["source"]:
+        return False
+    if f.get("niche") and ch.niche not in f["niche"]:
+        return False
+    if f.get("date_from") and (ch.published_at is None or ch.published_at < _d(f["date_from"])):  # type: ignore[operator]
+        return False
+    if f.get("date_to") and (ch.published_at is None or ch.published_at > _d(f["date_to"])):  # type: ignore[operator]
+        return False
+    return True
 
 
 class MemoryIndex:
@@ -98,23 +124,7 @@ class MemoryIndex:
         new: list[Chunk] = []
         for c in cards:
             self.cards[c["id"]] = c
-            for i, piece in enumerate(chunk_text(c.get("text") or c.get("summary", ""))):
-                header = f"{c['name']}. {c.get('summary', '')}" if i == 0 else c["name"]
-                text = f"{header}\n{piece}" if piece not in header else header
-                new.append(
-                    Chunk(
-                        chunk_id=f"{c['id']}#c{i}",
-                        card_id=c["id"],
-                        text=text,
-                        source=c["source"],
-                        url=c["url"],
-                        name=c["name"],
-                        niche=c.get("niche") or (c.get("niche_tags") or [None])[0],
-                        published_at=_d(c.get("published_at")),
-                        fetched_at=_dt(c.get("fetched_at")),
-                        toks=tokens(text),
-                    )
-                )
+            new += make_chunks(c)
         self.vecs += self.emb.embed([ch.text for ch in new])
         self.chunks += new
         for ch in new:
@@ -122,15 +132,7 @@ class MemoryIndex:
         self.avgdl = sum(len(ch.toks) for ch in self.chunks) / max(1, len(self.chunks))
 
     def _ok(self, ch: Chunk, f: dict[str, Any]) -> bool:
-        if f.get("source") and ch.source not in f["source"]:
-            return False
-        if f.get("niche") and ch.niche not in f["niche"]:
-            return False
-        if f.get("date_from") and (ch.published_at is None or ch.published_at < _d(f["date_from"])):  # type: ignore[operator]
-            return False
-        if f.get("date_to") and (ch.published_at is None or ch.published_at > _d(f["date_to"])):  # type: ignore[operator]
-            return False
-        return True
+        return matches(ch, f)
 
     def keyword(self, query: str, n: int = 50, filters: dict[str, Any] | None = None) -> list[tuple[int, float]]:
         q = tokens(query)
@@ -157,31 +159,24 @@ class MemoryIndex:
         ]
         return sorted(scores, key=lambda x: (-x[1], x[0]))[:n]
 
+    def chunk(self, pos: int) -> Chunk:
+        return self.chunks[pos]
 
-def chunk_text(text: str, size: int = 350, overlap: int = 50) -> list[str]:
-    """~300-500 token chunks with 50-token overlap (words used as a token proxy)."""
-    words = text.split()
-    if len(words) <= size:
-        return [text.strip()] if text.strip() else [""]
-    out, start = [], 0
-    while start < len(words):
-        out.append(" ".join(words[start : start + size]))
-        if start + size >= len(words):
-            break
-        start += size - overlap
-    return out
+    def card(self, card_id: str) -> dict[str, Any] | None:
+        return self.cards.get(card_id)
 
+    def lookup(self, chunk_ids: list[str]) -> dict[str, str]:
+        want = set(chunk_ids)
+        return {c.chunk_id: c.text for c in self.chunks if c.chunk_id in want}
 
-def _d(v: Any) -> date | None:
-    if v is None or isinstance(v, date):
-        return v
-    return date.fromisoformat(str(v)[:10])
+    def all_cards(self) -> Iterable[dict[str, Any]]:
+        return self.cards.values()
 
+    def n_cards(self) -> int:
+        return len(self.cards)
 
-def _dt(v: Any) -> datetime | None:
-    if v is None or isinstance(v, datetime):
-        return v
-    return datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    def n_chunks(self) -> int:
+        return len(self.chunks)
 
 
 def load_snapshot(path: str | Path) -> list[dict[str, Any]]:

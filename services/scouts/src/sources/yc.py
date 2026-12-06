@@ -4,8 +4,16 @@ the URL is configured with YC_DATASET_URL and must be on M5's allow-list)."""
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime
 
 from .base import RawItem, Source
+
+
+def _date(v: object) -> str | None:
+    """yc-oss gives `launched_at` as a unix timestamp; other datasets may give an ISO string."""
+    if isinstance(v, int | float) and v > 0:
+        return datetime.fromtimestamp(v, UTC).date().isoformat()
+    return str(v)[:10] if v else None
 
 
 class YC(Source):
@@ -17,8 +25,15 @@ class YC(Source):
         self, cursor: str | None, query: str | None = None, max_pages: int = 1
     ) -> tuple[list[RawItem], str | None]:
         url = os.environ.get("YC_DATASET_URL", "https://www.ycombinator.com/companies/export.json")
-        data = await self.fetch(url)
-        rows = data if isinstance(data, list) else data.get("companies", []) if isinstance(data, dict) else []
+        rows: list[dict] = []
+        for u in [u.strip() for u in url.split(",") if u.strip()]:  # one or more dataset files (e.g. per-batch JSON)
+            data = await self.fetch(u)
+            rows += data if isinstance(data, list) else data.get("companies", []) if isinstance(data, dict) else []
+        rows = list({str(c.get("id") or c.get("slug")): c for c in rows}.values())
+        rows = [c for c in rows if c.get("name") and (c.get("one_liner") or c.get("long_description"))]
+        cap = int(os.environ.get("YC_MAX_ITEMS", "0") or 0)
+        if cap:  # keep the KB balanced across sources: most recently launched companies first
+            rows = sorted(rows, key=lambda c: c.get("launched_at") or 0, reverse=True)[:cap]
         items = [
             RawItem(
                 source=self.name,
@@ -26,8 +41,13 @@ class YC(Source):
                 url=c.get("website") or c.get("url", ""),
                 title=c.get("name", ""),
                 text=f"{c.get('one_liner', '')}. {c.get('long_description', '')}",
-                published_at=f"{c['launched_at']}"[:10] if c.get("launched_at") else None,
-                extra={"batch": c.get("batch"), "status": c.get("status"), "industry": c.get("industry")},
+                published_at=_date(c.get("launched_at")),
+                extra={
+                    "batch": c.get("batch"),
+                    "status": c.get("status"),
+                    "industry": c.get("industry"),
+                    "topics": c.get("tags") or [],
+                },
             )
             for c in rows
             if c.get("name")

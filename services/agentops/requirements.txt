@@ -6,3 +6,6 @@ httpx==0.29.0
 tenacity==9.2.1
 PyYAML==6.0.4
 prometheus_client==0.26.0
+SQLAlchemy==2.1.9
+psycopg[binary]==3.2.3
+qdrant-client==1.12.2

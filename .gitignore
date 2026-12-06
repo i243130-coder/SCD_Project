@@ -15,3 +15,5 @@ dist/
 traces/
 *.db
 jobs/finetune/data/raw/
+*.egg-info/
+data/

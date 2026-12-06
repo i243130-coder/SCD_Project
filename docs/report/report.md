@@ -26,7 +26,7 @@ TODO(human): one worked example from a real run; before/after confusion matrices
 
 ## 4. Knowledge base
 TODO(human): sources and card counts per source (ingestion count table), ≥ 20 confirmed queries.
-Provisional retrieval table (synthetic fixture, proposed queries — replace with real numbers):
+Real data: 3,900 cards from 2 sources (`docs/report/data.md`); third source pending. Provisional retrieval table (synthetic fixture, proposed queries — replace with real numbers):
 
 | Configuration | Recall@5 | Recall@10 | MRR | nDCG@10 |
 |---|---|---|---|---|
