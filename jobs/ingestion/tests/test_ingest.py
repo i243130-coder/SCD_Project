@@ -72,3 +72,26 @@ def test_changed_source_text_counts_as_one_update():
     ingest(RAW, store, "t1")
     rep = ingest([{**RAW[2], "text": "RSVP pages with reminders"}], store, "t2")
     assert rep["updated"] == 1 and "reminders" in store.cards[card_id(RAW[2]["url"])]["text"]
+
+
+SPAM_ITEM = {
+    "source": "github",
+    "external_id": "77",
+    "url": "https://github.com/rand-user-123/xmind-pro-2024",
+    "title": "xmind-pro-2024",
+    "text": "Xmind Pro 2024: mind mapping workspace for Windows 10/11, with dynamic outlines",
+}
+
+
+def test_fake_cracked_app_repos_are_dropped_and_purged():
+    rep = ingest([*RAW, SPAM_ITEM], CardStore())
+    assert rep["spam"] == 1 and rep["total_cards"] == 2
+    # a snapshot written before the filter existed still holds one: the next run removes it
+    old = CardStore([normalise(SPAM_ITEM, "t"), normalise(RAW[2], "t")])
+    rep = ingest([], old)
+    assert rep["spam"] == 1 and list(old.cards) == [card_id(RAW[2]["url"])]
+
+
+def test_windows_phrase_on_hn_is_not_treated_as_spam():
+    hn = {**SPAM_ITEM, "source": "hn", "url": "https://news.ycombinator.com/item?id=1"}
+    assert ingest([hn], CardStore())["spam"] == 0

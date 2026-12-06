@@ -104,6 +104,12 @@ class CardStore:
         c["fetched_at"] = fetched_at
         return True
 
+    def remove(self, cid: str) -> None:
+        card = self.cards.pop(cid)
+        nn = norm_name(card["name"])
+        if self.by_name.get(nn) == cid:
+            del self.by_name[nn]
+
     def upsert(self, card: dict[str, Any]) -> str:
         """Returns 'added' | 'updated' | 'unchanged' | 'merged'. Re-running the same items changes nothing."""
         ((key, body),) = card["parts"].items()
@@ -125,13 +131,30 @@ class CardStore:
         return "added"
 
 
+# Fake "cracked app" repos: random accounts re-hosting paid or well-known desktop apps ("Xmind Pro 2024 ... for
+# Windows 10/11"). They are piracy/malware bait, not products, and would show up as fake competitors. Measured on the
+# 2026-12-06 GitHub collection: 93 of 1,931 cards. The phrase is specific enough that we found no real project using it.
+SPAM = re.compile(r"\bfor Windows 10/11\b", re.I)
+
+
+def is_spam(item: dict[str, Any]) -> bool:
+    src = SOURCE_MAP.get(str(item.get("source")), "")
+    return src == "github" and bool(SPAM.search(f"{item.get('title') or item.get('name', '')} {item.get('text', '')}"))
+
+
 def ingest(raw_items: list[dict[str, Any]], store: CardStore, fetched_at: str | None = None) -> dict[str, Any]:
     fetched_at = fetched_at or datetime.now(UTC).isoformat()
     counts: Counter[str] = Counter()
     per_source: Counter[str] = Counter()
+    for cid in [cid for cid, c in store.cards.items() if is_spam(c)]:  # cards stored before the filter existed
+        store.remove(cid)
+        counts["removed_spam"] += 1
     for raw in raw_items:
         if not raw.get("url") or raw.get("source") not in SOURCE_MAP:
             counts["dropped_invalid"] += 1
+            continue
+        if is_spam(raw):
+            counts["dropped_spam"] += 1
             continue
         res = store.upsert(normalise(raw, fetched_at))
         counts[res] += 1
@@ -143,6 +166,7 @@ def ingest(raw_items: list[dict[str, Any]], store: CardStore, fetched_at: str | 
         "dropped": counts["unchanged"] + counts["merged"],
         "merged": counts["merged"],
         "invalid": counts["dropped_invalid"],
+        "spam": counts["dropped_spam"] + counts["removed_spam"],
         "added_per_source": dict(per_source),
         "total_cards": len(store.cards),
     }

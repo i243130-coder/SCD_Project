@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import sys
@@ -43,7 +44,8 @@ def ndcg_at(ranked: list[str], relevant: set[str], k: int = 10) -> float:
 def evaluate(cards_path: Path, queries_path: Path) -> dict[str, dict[str, float]]:
     MemoryIndex, search_chunks, dedupe_cards = _kb()
     idx = MemoryIndex()
-    idx.add_cards([json.loads(line) for line in cards_path.read_text().splitlines() if line.strip()])
+    text = gzip.decompress(cards_path.read_bytes()).decode() if cards_path.suffix == ".gz" else cards_path.read_text()
+    idx.add_cards([json.loads(line) for line in text.splitlines() if line.strip()])
     queries = yaml.safe_load(queries_path.read_text())["queries"]
     out = {}
     for mode in MODES:
