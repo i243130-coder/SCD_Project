@@ -39,9 +39,9 @@
 - [ ] M6 Postgres FTS + Qdrant backends behind the same `MemoryIndex` interface — **Talha's version (PR #2) is rebased onto the root layout; unit tests pass, the Postgres/Qdrant integration tests are skipped until a database is available** (today the KB loads the snapshot into memory; fine for ~2k cards, but §6.2/6.3 want Postgres `kb.*` tables + Qdrant)
 - [ ] M6i: write `kb.cards` / `kb.card_sources` / `kb.chunks` / `kb.ingestion_runs` rows and Qdrant points; trigger M7 `/recompute` + M13 drift after a run
 - [x] Grafana dashboard JSON (`k8s/base/grafana/dashboard.json`, 8 panels incl. the 6 required)
-- [ ] M13: persist `traces_index`
-- [ ] Gateway: concurrency counter is released when the SSE stream ends; also release it when a run finishes without a subscriber
-- [ ] Orchestrator: resume active runs after a pod restart from `runs.context` (state is persisted, reload path not written)
+- [x] M13: every `/trace` batch upserts the run's `traces_index` row in M2 (`PUT /traces_index/{run_id}`; best effort, records are already on the PVC)
+- [x] Gateway: one slot per run (`runslots:{user}`), freed when the run's log ends with its own `result`/`error`, with or without an SSE subscriber; SSE now also closes on `error` (it used to hang)
+- [x] Orchestrator: resumes unfinished runs from M2 at startup (`GET /runs?active=true`) and on demand; waiting runs stay paused, cut-off runs continue from their step, unsaved ones fail visibly; Deployment uses `Recreate`
 - [ ] KB: swap in fastembed `bge-small` + cross-encoder reranker and re-measure (decision record 0004)
 - [ ] Bring up kind + Calico, deploy, run smoke + netpol tests, record results
 

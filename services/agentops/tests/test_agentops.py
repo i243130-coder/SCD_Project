@@ -46,3 +46,35 @@ def test_drift_flags_large_shift():
     assert r["flagged"] and r["verdict_distribution"]["tvd"] == 1.0
     assert r["niche_coverage"]["a"] == {"before": 1, "after": 5}
     assert tvd({"GO": 0.5, "PIVOT": 0.5}, {"GO": 0.5, "PIVOT": 0.5}) == 0
+
+
+def test_trace_batch_updates_traces_index(tmp_path, monkeypatch):
+    import respx
+
+    monkeypatch.setenv("PROFILE_URL", "http://profile.test")
+    main.get_settings.cache_clear()
+    main.app.state.store = TraceStore(tmp_path)
+    c = TestClient(main.app)
+    with respx.mock(assert_all_called=True) as mock:
+        put = mock.put("http://profile.test/traces_index/run_1").respond(200, json={})
+        c.post("/trace", json=[rec(1, cost_usd=0.01, latency_ms=40)])
+        c.post("/trace", json=[rec(2, kind="decision", agent="orchestrator", input="CARD", output="DONE")])
+    import json as _json
+
+    first, last = (_json.loads(call.request.content) for call in (put.calls[0], put.calls[-1]))
+    assert first["status"] == "running" and first["n_steps"] == 1 and first["cost"] == 0.01
+    assert last["status"] == "done" and last["n_steps"] == 2 and last["trace_file"].endswith("run_1.jsonl")
+    main.get_settings.cache_clear()
+
+
+def test_trace_is_stored_even_when_profile_is_down(tmp_path, monkeypatch):
+    import respx
+
+    monkeypatch.setenv("PROFILE_URL", "http://profile.test")
+    main.get_settings.cache_clear()
+    main.app.state.store = TraceStore(tmp_path)
+    with respx.mock() as mock:
+        mock.put(url__startswith="http://profile.test/").respond(503)
+        assert TestClient(main.app).post("/trace", json=[rec(1)]).json() == {"stored": 1}
+    assert len(main.app.state.store.read("run_1")) == 1
+    main.get_settings.cache_clear()

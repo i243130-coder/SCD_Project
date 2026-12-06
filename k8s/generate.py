@@ -119,7 +119,11 @@ def deployment(name: str, cfg: dict) -> list[dict]:
         "metadata": {"name": name, "namespace": NS, "labels": labels},
         "spec": {
             "replicas": cfg.get("replicas", 1),
-            "strategy": {"type": "RollingUpdate", "rollingUpdate": {"maxUnavailable": 0, "maxSurge": 1}},
+            # orchestrator: Recreate, so the old pod has stopped before the new one resumes its unfinished runs
+            # (a rolling update would briefly run both and execute a resumed run twice)
+            "strategy": {"type": "Recreate"}
+            if name == "orchestrator"
+            else {"type": "RollingUpdate", "rollingUpdate": {"maxUnavailable": 0, "maxSurge": 1}},
             "selector": {"matchLabels": {"app": name}},
             "template": {
                 "metadata": {

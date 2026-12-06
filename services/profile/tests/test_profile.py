@@ -135,3 +135,22 @@ def test_migration_up_down(tmp_path):
     eng.dispose()
     eng = create_engine(url)
     assert "users" not in inspect(eng).get_table_names()
+
+
+def test_unfinished_runs_listed_for_resume(client):
+    waiting = client.post("/runs", json={"user_id": "u", "kind": "validate"}).json()
+    client.patch(f"/runs/{waiting['id']}", json={"state": "WAITING_ANSWER", "context": {"run_id": waiting["id"]}})
+    done = client.post("/runs", json={"user_id": "u", "kind": "validate"}).json()
+    client.patch(f"/runs/{done['id']}", json={"state": "DONE"})
+    rows = client.get("/runs", params={"active": "true"}).json()
+    assert [r["id"] for r in rows] == [waiting["id"]]
+    assert rows[0]["state"] == "WAITING_ANSWER" and rows[0]["context"] == {"run_id": waiting["id"]}
+
+
+def test_traces_index_upsert(client):
+    body = {"cost": 0.01, "latency": 120, "status": "running", "n_steps": 3, "trace_file": "/traces/run_1.jsonl"}
+    assert client.put("/traces_index/run_1", json=body).json()["n_steps"] == 3
+    client.put("/traces_index/run_1", json={**body, "status": "done", "n_steps": 9})  # same run: updated, not added
+    assert client.get("/traces_index/run_1").json() == {**body, "run_id": "run_1", "status": "done", "n_steps": 9}
+    assert client.put("/traces_index/run_1", json={**body, "status": "weird"}).status_code == 422
+    assert client.get("/traces_index/run_404").status_code == 404
