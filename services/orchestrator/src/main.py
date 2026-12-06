@@ -1,16 +1,21 @@
 """M3 Orchestrator API: starts Validate/Discover machines, resumes them on answers/approvals, runs what-if and
-challenge. Machines live in memory while active; their state + context are persisted to M2 after every transition."""
+challenge. Machines live in memory while active; their state + context are persisted to M2 after every transition,
+and after a restart they are rebuilt from M2 (at startup, and on demand for a run this pod does not hold)."""
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from ivcommon.config import get_settings
 from ivcommon.health import health_router
@@ -23,7 +28,19 @@ from .machines.validate import ValidateContext, ValidateMachine, VState
 from .steps.agents import SCORER_DIMS, HttpAgents
 from .steps.budget_guard import load_budget_config
 
-app = FastAPI(title="orchestrator (M3)")
+log = logging.getLogger("orchestrator")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # resume runs cut off by a restart, in the background so the pod becomes ready without waiting on M2
+    t = asyncio.create_task(resume_unfinished_runs()) if os.environ.get("RESUME_ON_STARTUP", "1") == "1" else None
+    yield
+    if t is not None and not t.done():
+        t.cancel()
+
+
+app = FastAPI(title="orchestrator (M3)", lifespan=lifespan)
 app.include_router(health_router("orchestrator"))
 app.include_router(metrics_router())
 
@@ -130,8 +147,76 @@ async def start_run(b: StartRun) -> dict[str, str]:
     return {"run_id": run_id}
 
 
-def _machine(run_id: str) -> ValidateMachine | DiscoverMachine:
+_RESTORE_LOCK = asyncio.Lock()
+
+
+async def _restore(row: dict[str, Any]) -> ValidateMachine | DiscoverMachine | None:
+    """Rebuild a machine from the state + context persisted in M2 (after a pod restart). A waiting run is rebuilt and
+    stays paused; a run cut off mid-step continues from that step. Finished runs return None. A run whose context was
+    never saved (the pod died before its first transition) cannot be rebuilt, so it is failed visibly."""
+    rid, state = str(row["id"]), str(row["state"])
+    if state in ("DONE", "FAILED"):
+        return None
+    async with _RESTORE_LOCK:
+        if rid in MACHINES:
+            return MACHINES[rid]
+        m: ValidateMachine | DiscoverMachine
+        try:
+            if row["kind"] == "discover":
+                m = DiscoverMachine(DiscoverContext.model_validate(row["context"]), agents(), state=DState[state])
+            else:  # validate and whatif runs both use the Validate machine
+                m = ValidateMachine(ValidateContext.model_validate(row["context"]), agents(), state=VState[state])
+        except (ValidationError, KeyError) as e:
+            reason = "lost in an orchestrator restart before its first step; please start it again"
+            await agents().persist_run(rid, "FAILED", {**(row.get("context") or {}), "error": reason})
+            await agents().publish(
+                rid,
+                {"type": "error", "run_id": rid, "ts": datetime.now(UTC).isoformat(), "payload": {"error": reason}},
+            )
+            log.warning("run %s not resumable (%s): marked FAILED", rid, e.__class__.__name__)
+            return None
+        MACHINES[rid] = m
+        if not m.paused:
+            _spawn(m)
+        log.info("resumed run %s in state %s", rid, state)
+        return m
+
+
+async def _profile_get(path: str) -> Any:
+    s = get_settings()
+    async with httpx.AsyncClient(timeout=10) as c:
+        r = await c.get(f"{s.profile_url}{path}", headers=internal_headers())
+        if r.status_code == 404:
+            return None
+        r.raise_for_status()
+        return r.json()
+
+
+async def resume_unfinished_runs() -> int:
+    """Startup: rebuild every unfinished run M2 knows about (the Deployment uses `Recreate`, so no other pod is
+    still running them). Returns how many were resumed; a profile outage only logs (runs resume lazily later)."""
+    try:
+        rows = await _profile_get("/runs?active=true") or []
+    except Exception as e:  # never let the startup sweep crash the pod
+        log.warning("could not list unfinished runs: %s", e.__class__.__name__)
+        return 0
+    resumed = 0
+    for r in rows:
+        try:
+            resumed += await _restore(r) is not None
+        except Exception as e:  # one bad row must not stop the others
+            log.warning("could not resume run %s: %s", r.get("id"), e.__class__.__name__)
+    return resumed
+
+
+async def _machine(run_id: str) -> ValidateMachine | DiscoverMachine:
     m = MACHINES.get(run_id)
+    if m is None:  # not in memory: maybe this pod restarted -> rebuild from M2
+        try:
+            row = await _profile_get(f"/runs/{run_id}")
+        except httpx.HTTPError as e:
+            raise HTTPException(502, "profile unavailable") from e
+        m = await _restore(row) if row else None
     if m is None:
         raise HTTPException(404, "run not active in this orchestrator")
     return m
@@ -139,7 +224,7 @@ def _machine(run_id: str) -> ValidateMachine | DiscoverMachine:
 
 @app.get("/runs/{run_id}")
 async def get_run(run_id: str) -> dict[str, Any]:
-    m = _machine(run_id)
+    m = await _machine(run_id)
     c = m.context
     out: dict[str, Any] = {"run_id": run_id, "state": m.state.name, "history": m.history, "budget": m.guard.snapshot()}
     if isinstance(c, ValidateContext):
@@ -166,7 +251,7 @@ async def get_run(run_id: str) -> dict[str, Any]:
 
 @app.post("/runs/{run_id}/answer")
 async def answer(run_id: str, b: Answer) -> dict[str, Any]:
-    m = _machine(run_id)
+    m = await _machine(run_id)
     if not isinstance(m, ValidateMachine) or m.state != VState.WAITING_ANSWER:
         raise HTTPException(409, "run is not waiting for an answer")
     complete = True if b.skip else m.answer(b.question_id, b.answer)
@@ -181,7 +266,7 @@ async def answer(run_id: str, b: Answer) -> dict[str, Any]:
 
 @app.post("/runs/{run_id}/approve")
 async def approve(run_id: str, b: Approve) -> dict[str, Any]:
-    m = _machine(run_id)
+    m = await _machine(run_id)
     if m.state not in (VState.WAITING_APPROVAL, DState.WAITING_APPROVAL):
         raise HTTPException(409, "run is not waiting for approval")
     APPROVALS.labels("approved" if b.approve else "declined").inc()

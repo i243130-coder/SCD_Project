@@ -30,6 +30,7 @@ JWT_TTL_H = 12
 USER_RPM = int(os.environ.get("RATE_USER_PER_MIN", "60"))
 AUTH_IP_RPM = int(os.environ.get("RATE_AUTH_IP_PER_MIN", "20"))
 MAX_CONCURRENT_RUNS = int(os.environ.get("MAX_CONCURRENT_RUNS", "5"))
+RUN_SLOT_TTL_S = int(os.environ.get("RUN_SLOT_TTL_S", "600"))  # a slot older than this is treated as stale
 HEARTBEAT_S = float(os.environ.get("SSE_HEARTBEAT_S", "15"))
 PUBLIC = ("/auth/", "/health", "/ready", "/metrics", "/docs", "/openapi.json")
 
@@ -203,23 +204,49 @@ class ValidateIn(BaseModel):
     idea_id: str | None = None
 
 
+def _is_final(raw: bytes | str | None) -> bool:
+    """A run is over at its own `result` or `error` event (a Discover child's events carry `payload.child`)."""
+    if not raw:
+        return False
+    ev = json.loads(raw)
+    return ev.get("type") in ("result", "error") and "child" not in (ev.get("payload") or {})
+
+
+async def _active_runs(user_id: str) -> int:
+    """One slot per run (sorted set run_id -> start time). A slot is freed when the run's log ends with a final
+    event, whether or not anyone is watching its SSE stream; slots older than RUN_SLOT_TTL_S are dropped as stale."""
+    r, key = redis(), f"runslots:{user_id}"
+    await r.zremrangebyscore(key, 0, time.time() - RUN_SLOT_TTL_S)
+    for rid in await r.zrange(key, 0, -1):
+        rid = rid.decode() if isinstance(rid, bytes) else rid
+        if _is_final(await r.lindex(f"runlog:{rid}", -1)):
+            await r.zrem(key, rid)
+    return int(await r.zcard(key))
+
+
 async def _check_concurrency(user_id: str) -> None:
-    n = await redis().incr(f"active_runs:{user_id}")
-    await redis().expire(f"active_runs:{user_id}", 600)
-    if n > MAX_CONCURRENT_RUNS:
-        await redis().decr(f"active_runs:{user_id}")
+    if await _active_runs(user_id) >= MAX_CONCURRENT_RUNS:
         raise HTTPException(429, "too many concurrent runs", headers={"Retry-After": "30"})
+
+
+async def _hold_slot(user_id: str, run_id: str) -> None:
+    key = f"runslots:{user_id}"
+    await redis().zadd(key, {run_id: time.time()})
+    await redis().expire(key, RUN_SLOT_TTL_S)
+
+
+async def _start_run(user_id: str, body: dict[str, Any]) -> Any:
+    await _check_concurrency(user_id)
+    res = await upstream("POST", f"{S.orchestrator_url}/runs", json=body)
+    if isinstance(res, dict) and res.get("run_id"):
+        await _hold_slot(user_id, str(res["run_id"]))
+    return res
 
 
 @app.post("/discover", status_code=202)
 async def discover(b: DiscoverIn, user_id: str = Depends(uid)) -> Any:
     niche = await input_rail(b.niche) if b.niche else None
-    await _check_concurrency(user_id)
-    return await upstream(
-        "POST",
-        f"{S.orchestrator_url}/runs",
-        json={"kind": "discover", "user_id": user_id, "niche": niche, "count": b.count},
-    )
+    return await _start_run(user_id, {"kind": "discover", "user_id": user_id, "niche": niche, "count": b.count})
 
 
 @app.post("/validate", status_code=202)
@@ -233,12 +260,7 @@ async def validate(b: ValidateIn, user_id: str = Depends(uid)) -> Any:
     if not text:
         raise HTTPException(422, "idea_text or idea_id required")
     text = await input_rail(text)
-    await _check_concurrency(user_id)
-    return await upstream(
-        "POST",
-        f"{S.orchestrator_url}/runs",
-        json={"kind": "validate", "user_id": user_id, "idea_text": text, "idea_id": b.idea_id},
-    )
+    return await _start_run(user_id, {"kind": "validate", "user_id": user_id, "idea_text": text, "idea_id": b.idea_id})
 
 
 @app.get("/runs/{run_id}")
@@ -288,8 +310,8 @@ async def event_stream(
         for raw in await r.lrange(f"runlog:{run_id}", 0, -1):
             yield f"data: {raw.decode() if isinstance(raw, bytes) else raw}\n\n"
             sent += 1
-            if max_events and sent >= max_events:
-                return
+            if _is_final(raw) or (max_events and sent >= max_events):
+                return  # a finished run's stream ends after its history
         last_beat = time.monotonic()
         while True:
             if request is not None and await request.is_disconnected():
@@ -299,7 +321,7 @@ async def event_stream(
                 data = msg["data"].decode() if isinstance(msg["data"], bytes) else msg["data"]
                 yield f"data: {data}\n\n"
                 sent += 1
-                if json.loads(data).get("type") == "result" and "child" not in json.loads(data).get("payload", {}):
+                if _is_final(data):  # `error` ends the stream too (it used to hang on heartbeats)
                     return
                 if max_events and sent >= max_events:
                     return
@@ -308,8 +330,7 @@ async def event_stream(
                 last_beat = time.monotonic()
             await asyncio.sleep(0)
     finally:
-        await pubsub.unsubscribe(f"run:{run_id}")
-        await redis().decr(f"active_runs:{getattr(request.state, 'user_id', '') if request else ''}")
+        await pubsub.unsubscribe(f"run:{run_id}")  # slots are freed by run end (_active_runs), not by streams
 
 
 @app.get("/runs/{run_id}/events")

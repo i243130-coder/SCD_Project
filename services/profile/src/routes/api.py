@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
@@ -13,7 +13,15 @@ from ivcommon.schemas.core import StudentProfile, Verdict
 
 from ..db import get_session
 from ..services.cache import Cache
-from ..services.core import AccountService, Conflict, IdeaService, NotFound, ProfileService, RunService
+from ..services.core import (
+    AccountService,
+    Conflict,
+    IdeaService,
+    NotFound,
+    ProfileService,
+    RunService,
+    TraceIndexService,
+)
 
 router = APIRouter()
 
@@ -153,6 +161,14 @@ async def create_run(b: RunCreate, s: AsyncSession = Depends(get_session)) -> di
     return _run_dict(r)
 
 
+@router.get("/runs")
+async def list_unfinished_runs(active: bool = True, s: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
+    """`?active=true`: unfinished runs of the last 24 h, for the orchestrator to resume after a restart."""
+    if not active:
+        raise HTTPException(400, "only active=true is supported")
+    return [_run_dict(r) for r in await RunService(s).unfinished()]
+
+
 @router.get("/runs/{rid}")
 async def get_run(rid: str, s: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     r = await RunService(s).get(rid)
@@ -200,3 +216,29 @@ async def cache_get(key: str, request: Request) -> dict[str, Any]:
 async def cache_put(key: str, value: dict[str, Any], request: Request) -> dict[str, str]:
     await Cache(request.app.state.redis).put(key, value)
     return {"status": "stored"}
+
+
+class TraceIndexIn(BaseModel):
+    cost: float = Field(ge=0)
+    latency: int = Field(ge=0)
+    status: Literal["running", "done", "failed"]
+    n_steps: int = Field(ge=0)
+    trace_file: str = Field(max_length=300)
+
+
+def _trace_index_dict(t: Any) -> dict[str, Any]:
+    return {k: getattr(t, k) for k in ("run_id", "cost", "latency", "status", "n_steps", "trace_file")}
+
+
+@router.put("/traces_index/{run_id}")
+async def put_trace_index(run_id: str, b: TraceIndexIn, s: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    """Internal (M13 only, enforced by NetworkPolicy): upsert this run's trace summary."""
+    return _trace_index_dict(await TraceIndexService(s).upsert(run_id, b.model_dump()))
+
+
+@router.get("/traces_index/{run_id}")
+async def get_trace_index(run_id: str, s: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    t = await TraceIndexService(s).get(run_id)
+    if t is None:
+        raise HTTPException(404, "no trace index for this run")
+    return _trace_index_dict(t)

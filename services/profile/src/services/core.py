@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from argon2 import PasswordHasher
@@ -12,13 +12,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ivcommon.schemas.core import StudentProfile, Verdict
 
-from ..models.tables import Approval, DimensionScoreRow, Idea, IdeaVersion, Profile, Run, User, VerdictRow
+from ..models.tables import (
+    Approval,
+    DimensionScoreRow,
+    Idea,
+    IdeaVersion,
+    Profile,
+    Run,
+    TraceIndex,
+    User,
+    VerdictRow,
+)
 from ..repositories.repos import (
     ApprovalRepo,
     ConversationRepo,
     IdeaRepo,
     ProfileRepo,
     RunRepo,
+    TraceIndexRepo,
     UserRepo,
     VerdictRepo,
 )
@@ -213,6 +224,10 @@ class RunService:
     async def get(self, rid: str) -> Run | None:
         return await self.repo.get(rid)
 
+    async def unfinished(self, max_age_hours: float = 24) -> list[Run]:
+        """Runs the orchestrator should resume after a restart (not DONE/FAILED, started recently)."""
+        return await self.repo.unfinished(datetime.now(UTC) - timedelta(hours=max_age_hours))
+
     async def update(self, rid: str, fields: dict[str, Any]) -> Run:
         r = await self.repo.get(rid)
         if r is None:
@@ -234,3 +249,16 @@ class RunService:
         a.decided_at = datetime.now(UTC)
         await self.approvals.save()
         return a
+
+
+class TraceIndexService:
+    """One row per run in `traces_index` (cost, latency, status, steps, file), kept current by M13."""
+
+    def __init__(self, s: AsyncSession) -> None:
+        self.repo = TraceIndexRepo(s)
+
+    async def upsert(self, run_id: str, fields: dict[str, Any]) -> TraceIndex:
+        return await self.repo.upsert(run_id, fields)
+
+    async def get(self, run_id: str) -> TraceIndex | None:
+        return await self.repo.get(run_id)

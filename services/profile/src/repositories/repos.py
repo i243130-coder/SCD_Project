@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -15,6 +16,7 @@ from ..models.tables import (
     IdeaVersion,
     Profile,
     Run,
+    TraceIndex,
     User,
     VerdictRow,
 )
@@ -100,6 +102,15 @@ class RunRepo:
         await self.s.commit()
         return r
 
+    async def unfinished(self, since: datetime, limit: int = 200) -> list[Run]:
+        q = (
+            select(Run)
+            .where(Run.state.not_in(("DONE", "FAILED")), Run.created_at >= since)
+            .order_by(Run.created_at)
+            .limit(limit)
+        )
+        return list((await self.s.execute(q)).scalars())
+
 
 class VerdictRepo:
     def __init__(self, s: AsyncSession) -> None:
@@ -160,3 +171,22 @@ class ConversationRepo:
 
     async def get(self, idea_id: str) -> Conversation | None:
         return await self.s.get(Conversation, idea_id)
+
+
+class TraceIndexRepo:
+    def __init__(self, s: AsyncSession) -> None:
+        self.s = s
+
+    async def upsert(self, run_id: str, fields: dict[str, Any]) -> TraceIndex:
+        row = await self.s.get(TraceIndex, run_id)
+        if row is None:
+            row = TraceIndex(run_id=run_id, **fields)
+            self.s.add(row)
+        else:
+            for k, v in fields.items():
+                setattr(row, k, v)
+        await self.s.commit()
+        return row
+
+    async def get(self, run_id: str) -> TraceIndex | None:
+        return await self.s.get(TraceIndex, run_id)

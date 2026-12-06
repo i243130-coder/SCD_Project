@@ -126,3 +126,42 @@ def test_compare_six_rows(env):
     h = token(c)
     body = c.get("/compare", params={"a": "i1@1", "b": "i2@v2"}, headers=h).json()
     assert len(body["dimensions"]) == 6 and body["dimensions"][0]["b"] == 4
+
+
+async def _final(r, run_id, type_="result"):
+    await r.rpush(f"runlog:{run_id}", json.dumps({"type": type_, "payload": {}}))
+
+
+async def test_run_slot_released_when_run_finishes_without_any_subscriber():
+    r = fakeredis.aioredis.FakeRedis()
+    main.app.state.redis = r
+    for i in range(main.MAX_CONCURRENT_RUNS):
+        await main._check_concurrency("u_1")
+        await main._hold_slot("u_1", f"run_{i}")
+    with pytest.raises(main.HTTPException) as e:
+        await main._check_concurrency("u_1")
+    assert e.value.status_code == 429
+    await _final(r, "run_0")  # finished (nobody ever opened its SSE stream)
+    await _final(r, "run_1", "error")  # failed runs free their slot too
+    await main._check_concurrency("u_1")  # no 429 now
+    assert await main._active_runs("u_1") == main.MAX_CONCURRENT_RUNS - 2
+
+
+async def test_child_result_does_not_release_the_parent_slot():
+    r = fakeredis.aioredis.FakeRedis()
+    main.app.state.redis = r
+    await main._hold_slot("u_1", "run_p")
+    await r.rpush("runlog:run_p", json.dumps({"type": "result", "payload": {"child": "idea 1"}}))
+    assert await main._active_runs("u_1") == 1
+
+
+async def test_sse_closes_on_terminal_error_and_reconnects_do_not_touch_slots():
+    r = fakeredis.aioredis.FakeRedis()
+    main.app.state.redis = r
+    await main._hold_slot("u_1", "run_e")
+    await r.rpush("runlog:run_e", json.dumps({"type": "state", "payload": {"to": "EVIDENCE"}}))
+    await _final(r, "run_e", "error")
+    for _ in range(2):  # two connections (a reconnect) both end on their own, without max_events
+        out = [chunk async for chunk in main.event_stream("run_e", None)]
+        assert len(out) == 2 and '"error"' in out[1]
+    assert await main._active_runs("u_1") == 0

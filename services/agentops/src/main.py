@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 
+from ivcommon.config import get_settings
 from ivcommon.health import health_router
+from ivcommon.http import internal_headers
 from ivcommon.metrics import metrics_router
 from ivcommon.schemas.core import TraceRecord
 
@@ -30,9 +34,40 @@ def store() -> TraceStore:
     return app.state.store  # type: ignore[no-any-return]
 
 
+log = logging.getLogger("agentops")
+
+
+def index_row(run_id: str) -> dict[str, Any]:
+    """The `traces_index` row for a run, from its stored trace (status from the orchestrator's last decision)."""
+    s = store().summary(run_id)
+    last = s["decisions"][-1] if s["decisions"] else ""
+    status = "done" if last.endswith("->DONE") else "failed" if last.endswith("->FAILED") else "running"
+    return {
+        "cost": s["cost_usd"],
+        "latency": s["latency_ms"],
+        "status": status,
+        "n_steps": s["n_steps"],
+        "trace_file": str(store().path(run_id))[:300],
+    }
+
+
+async def update_index(run_ids: set[str]) -> None:
+    """Best effort: a profile (M2) outage must never lose trace records, which are already on the PVC."""
+    url = get_settings().profile_url
+    async with httpx.AsyncClient(timeout=5) as c:
+        for rid in sorted(run_ids):
+            try:
+                r = await c.put(f"{url}/traces_index/{rid}", json=index_row(rid), headers=internal_headers(rid))
+                r.raise_for_status()
+            except httpx.HTTPError as e:
+                log.warning("traces_index not updated for %s: %s", rid, e.__class__.__name__)
+
+
 @app.post("/trace")
 async def post_trace(recs: list[TraceRecord]) -> dict[str, int]:
-    return {"stored": store().append(recs)}
+    stored = store().append(recs)
+    await update_index({r.run_id for r in recs})
+    return {"stored": stored}
 
 
 @app.get("/runs/{run_id}/trace")
