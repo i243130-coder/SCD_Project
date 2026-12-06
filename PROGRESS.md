@@ -53,7 +53,8 @@
 - [ ] `GITHUB_TOKEN`; Product Hunt developer token (or confirm the YC dataset and its terms in a decision record); Reddit OAuth app (optional)
 - [ ] Choose the registry (local `kind-registry:5000` vs GHCR)
 - [ ] **≥ 3 sources**: 3,900 real cards collected 2026-12-06 from **2** sources (HN 1,969, GitHub 1,931) — see `docs/report/data.md`. Third source needs the YC licence check or a Product Hunt/Reddit token
-- [ ] Write/confirm **≥ 20 retrieval queries** against real card ids (`eval/retrieval/queries.yaml` entries are `status: proposed` on a synthetic fixture)
+- [ ] Check + confirm **≥ 20** of the 26 proposed real-card queries in `eval/retrieval/queries_real.yaml` (`python eval/retrieval/show_cards.py <ids>`), set `status: confirmed` + `reviewed_by`
+- [ ] Decide the retrieval default (decision 0004 update): keyword beats hybrid+rerank on real data with the hashing embedder
 - [ ] Hand-check **≥ 60** fine-tuning labels: `python jobs/finetune/review_tool.py --member "<name>"`
 - [ ] Train on Colab/Kaggle (`jobs/finetune/train_colab.ipynb`), upload the GGUF as a release asset, set `MODEL_URL`
 - [ ] Label the tuning set (≥ 40 ideas, both members): `python eval/labelled/label_helper.py --member "<name>"`
@@ -119,6 +120,8 @@ Legend: [x] implemented + tested in code · [~] implemented, needs a real run / 
 | Retrieval, hybrid (same) | R@5 0.987, MRR 1.000 | same command |
 | UI | tsc ok, eslint 0 warnings, vite build ok, 9 component tests passed | 2026-11-27 `cd services/ui && npm run typecheck && npm run lint && npm test -- --run` |
 | Real KB (2 sources) | 3,900 cards: hackernews 1,969, github 1,931; re-runs add 0 / update 0 | 2026-12-06 `python jobs/ingestion/src/ingest.py --raw-dir data/raw --snapshot data/snapshot/cards.jsonl.gz` (details `docs/report/data.md`) |
+| Real KB after spam filter | 3,807 cards (hackernews 1,969, github 1,838); 93 fake "for Windows 10/11" repos removed | 2026-12-06 `python jobs/ingestion/src/ingest.py ...` (`docs/report/data.md`) |
+| Retrieval on the real KB (26 agent-proposed queries, pooled, NOT human-confirmed) | keyword R@5 0.781 MRR 0.955; hybrid_rerank R@5 0.611 MRR 0.897 | 2026-12-06 `python eval/retrieval/metrics.py data/snapshot/cards.jsonl.gz eval/retrieval/queries_real.yaml` (decision 0004) |
 | Fine-tuning candidates | 360 unlabelled (60 per dimension, 90 per evidence strength 0–3, 360 distinct ideas) | 2026-12-06 `python jobs/finetune/build_dataset.py --kb http://127.0.0.1:18006 --n 360` → `jobs/finetune/data/raw/candidates.jsonl` (git-ignored) |
 | Replay determinism | decisions identical (25-record trace) | 2026-11-27 `python scripts/replay_run.py --trace <recorded>` |
 

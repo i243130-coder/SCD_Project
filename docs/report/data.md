@@ -37,6 +37,18 @@ python jobs/ingestion/src/ingest.py --raw-dir data/raw --snapshot data/snapshot/
 - Cards seen on 2+ platforms: 6. Cards with < 40 characters of text: 88 (50 HN, 38 GitHub; mostly repos without
   a description). E-mail addresses left after PII scrubbing: 0.
 
+## Spam removed: fake "cracked app" repositories
+93 of the 1,931 GitHub cards were not products: random accounts re-hosting paid or well-known desktop apps
+("Xmind Pro 2024 … for Windows 10/11", "Tabnine Pro 2026 for Windows 10/11", "Comsol Multiphysics …"), a known
+piracy/malware-bait pattern. They would have shown up as fake competitors. Ingestion now drops GitHub items matching
+"for Windows 10/11" and purges ones already in the snapshot (`is_spam`, 2 tests). Result after the filter:
+
+| Source | Cards |
+|---|---|
+| hackernews | 1,969 |
+| github | 1,838 |
+| **total** | **3,807** |
+
 ## Bug found and fixed while doing this
 The first measured re-run reported `updated: 54`, then `18`, on unchanged input: items that share a card (two HN posts
 linking the same URL, or a GitHub twin merged by name) overwrote each other's text, and merged text was lost on the
@@ -48,6 +60,6 @@ order. Regression tests: `test_rerun_changes_nothing_and_keeps_merged_text`, `te
   - YC: the code points at `https://www.ycombinator.com/companies/export.json`; its licence/terms must be checked by a
     human first (`services/scouts/src/sources/yc.py`) and recorded in a decision record.
   - Product Hunt / Reddit: need API tokens (`PRODUCTHUNT_TOKEN`, Reddit OAuth) in `.env` / the `app-secrets` Secret.
-- **Retrieval queries.** `eval/retrieval/queries.yaml` was written against the synthetic fixture; ≥ 20 queries must be
-  rewritten and confirmed by a human against these real cards before the real Recall/MRR numbers mean anything.
+- **Retrieval queries.** 26 agent-proposed queries against these real cards are in `eval/retrieval/queries_real.yaml`
+  (results in decision record 0004). A human must check and confirm ≥ 20 of them before the numbers go in the report.
 - HN coverage is one month (Algolia returns at most 1,000 hits per query); schedule the scouts CronJob to grow it.

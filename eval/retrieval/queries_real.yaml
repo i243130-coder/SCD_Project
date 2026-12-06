@@ -1,0 +1,40 @@
+# Retrieval queries against the REAL knowledge base (R-M6, >= 20). Used for the report's numbers; the CI gate keeps
+# using queries.yaml + the synthetic fixture, because the real snapshot (data/) is not committed.
+#
+# status: proposed = drafted by the AI agent (Claude via Claude Code) on 2026-12-06 against the 3,807-card snapshot.
+# How relevance was judged (independent of the ranker being measured): for each query, a plain regex keyword scan over
+# ALL cards listed candidates; the agent read each candidate's name + description and kept the ones a person
+# researching that idea would want to see. Relevant sets are kept small on purpose (Recall@5 is meaningless when 25
+# cards are relevant). A keyword scan misses synonyms and favours keyword search, so the sets were then POOLED
+# (standard IR practice): the top 5 of all four configurations were judged the same way and 16 missed relevant cards
+# were added (e.g. solidtime, kubewall, WYGIWYH, trawl). Cards outside every pool stay unjudged.
+# TODO(human): for each query, check the relevant ids (python eval/retrieval/show_cards.py <ids>), add/remove ids,
+# then set status: confirmed and reviewed_by: <name>. Only confirmed queries count for the report.
+snapshot: data/snapshot/cards.jsonl.gz
+queries:
+  - {q: "local-first offline password manager", relevant: [card_356ec3eb, card_fed86918, card_8df58208], status: proposed}
+  - {q: "self-hosted invoicing for freelancers", relevant: [card_813fea23, card_a86aa189, card_d32deb95, card_afd6f3cb], status: proposed}
+  - {q: "spaced repetition flashcards app", relevant: [card_137069ef, card_a791586d, card_6517d739, card_235164a6, card_279956d0, card_7ad7b8f1, card_901181f0, card_9a8204af, card_278eb075], status: proposed}
+  - {q: "habit tracker", relevant: [card_0411cb15, card_621b2e93, card_9f15f861, card_00a7b53c], status: proposed}
+  - {q: "habit tracker", relevant: [card_0411cb15, card_621b2e93, card_9f15f861], filters: {source: [github]}, status: proposed}
+  - {q: "automatic time tracking while coding", relevant: [card_2f17d9db, card_1b77adda], status: proposed}
+  - {q: "time tracking for freelancers and teams", relevant: [card_012741a2, card_200fc592, card_91925b0f, card_a86aa189, card_e45be2f2, card_b8ba72ac, card_3900279e], status: proposed}
+  - {q: "pomodoro timer", relevant: [card_eed4d00d, card_5c59983a, card_41f1b02b], status: proposed}
+  - {q: "self-hosted recipe app for families", relevant: [card_8885fd5d], status: proposed}
+  - {q: "personal finance tracker", relevant: [card_2b60e220, card_02bf1703, card_fdd08030, card_6e965ad0, card_90eb1eaf], status: proposed}
+  - {q: "Kubernetes dashboard UI", relevant: [card_2c21e7b3, card_89b24fb7, card_a6bc017d], status: proposed}
+  - {q: "learn Kubernetes hands-on", relevant: [card_0ca02b5b, card_92645523, card_8141faf3, card_7dbeb8cb, card_fbe031ac, card_d0a10b71], status: proposed}
+  - {q: "AI tutor that explains on a whiteboard", relevant: [card_04724a45, card_37eff27c, card_673e900f], status: proposed}
+  - {q: "bookmark manager with AI tagging", relevant: [card_cdc9b9f0, card_ed5596a5, card_70647a6b, card_5f8a4f80, card_a6e0135b], status: proposed}
+  - {q: "self-hosted RSS reader", relevant: [card_e3e6be7c, card_ed73d723, card_5faef109], status: proposed}
+  - {q: "uptime monitoring and status page", relevant: [card_403c79ac, card_499d2858, card_88476047, card_b1fb344a, card_c472f07c], status: proposed}
+  - {q: "open-source LiteLLM alternative AI gateway", relevant: [card_2376e8b3, card_40229019, card_439d4e7f, card_6fe74f56, card_7bb4f6fd, card_d2ca0976, card_1affe641], status: proposed}
+  - {q: "web scraping API", relevant: [card_50d7be6e, card_cb78b292, card_f82ccda1, card_a5524676], status: proposed}
+  - {q: "SEO crawler", relevant: [card_6d7b7887, card_b1eb3ebe], status: proposed}
+  - {q: "tailor my resume to a job description", relevant: [card_3116f84b, card_87f05b35, card_d76c3a44], status: proposed}
+  - {q: "track job applications", relevant: [card_e5ccc358, card_5da80e15], status: proposed}
+  - {q: "remote developer job search", relevant: [card_8f5efd1c, card_5b816d8a, card_3a7f8104, card_e9a49fe6, card_e5ccc358, card_87f05b35], status: proposed}
+  - {q: "markdown note-taking app", relevant: [card_9cb6da1b, card_16d8463d, card_52fa1d70, card_a95430a8, card_a8749d9c, card_8f0e0040], status: proposed}
+  - {q: "game that teaches kids chess", relevant: [card_cede0985], status: proposed}
+  - {q: "turn an old Android phone into a server", relevant: [card_9098d02b, card_ad8198b0], status: proposed}
+  - {q: "AI second brain", relevant: [card_3a47a942, card_d3070f09, card_2282156f, card_88311b08], status: proposed}

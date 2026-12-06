@@ -26,7 +26,9 @@ TODO(human): one worked example from a real run; before/after confusion matrices
 
 ## 4. Knowledge base
 TODO(human): sources and card counts per source (ingestion count table), ≥ 20 confirmed queries.
-Real data: 3,900 cards from 2 sources (`docs/report/data.md`); third source pending. Provisional retrieval table (synthetic fixture, proposed queries — replace with real numbers):
+Real data: 3,807 cards from 2 sources after removing 93 spam repos (`docs/report/data.md`); third source pending.
+Real-KB retrieval (26 agent-proposed queries, pooled, not yet human-confirmed; decision 0004): keyword R@5 0.781 / MRR 0.955,
+hybrid+rerank R@5 0.611 / MRR 0.897. Synthetic-fixture table (CI gate) for comparison:
 
 | Configuration | Recall@5 | Recall@10 | MRR | nDCG@10 |
 |---|---|---|---|---|
