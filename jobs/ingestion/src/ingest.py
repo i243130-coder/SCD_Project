@@ -82,6 +82,8 @@ def normalise(raw: dict[str, Any], fetched_at: str) -> dict[str, Any]:
         "text": body,
         "content_hash": hashlib.sha1(body.encode()).hexdigest(),
         "sources": [{"platform": src, "url": raw["url"], "fetched_at": fetched_at}],
+        # one text per raw item (source + external id), so items that share a card never overwrite each other
+        "parts": {f"{src}:{raw.get('external_id') or raw['url']}": body},
     }
 
 
@@ -90,24 +92,33 @@ class CardStore:
         self.cards: dict[str, dict[str, Any]] = {c["id"]: c for c in cards or []}
         self.by_name = {norm_name(c["name"]): c["id"] for c in self.cards.values() if norm_name(c["name"])}
 
+    @staticmethod
+    def _put_part(c: dict[str, Any], key: str, body: str, fetched_at: str) -> bool:
+        """Set one raw item's text on a card; rebuild text + hash in a fixed order. True if the card changed."""
+        parts = c.setdefault("parts", {c["url"]: c["text"]})  # snapshots written before `parts` existed
+        if parts.get(key) == body:
+            return False
+        parts[key] = body
+        c["text"] = "\n".join(parts[k] for k in sorted(parts))
+        c["content_hash"] = hashlib.sha1(c["text"].encode()).hexdigest()
+        c["fetched_at"] = fetched_at
+        return True
+
     def upsert(self, card: dict[str, Any]) -> str:
-        """Returns 'added' | 'updated' | 'unchanged' | 'merged'."""
+        """Returns 'added' | 'updated' | 'unchanged' | 'merged'. Re-running the same items changes nothing."""
+        ((key, body),) = card["parts"].items()
         cur = self.cards.get(card["id"])
         if cur is not None:
-            if cur["content_hash"] == card["content_hash"]:
-                return "unchanged"
-            cur.update({k: card[k] for k in ("text", "summary", "content_hash", "fetched_at")})
-            return "updated"
+            return "updated" if self._put_part(cur, key, body, card["fetched_at"]) else "unchanged"
         nn = norm_name(card["name"])
         twin = self.by_name.get(nn) if len(nn) >= 4 else None
         if twin is not None:
             t = self.cards[twin]
-            if not any(s["url"] == card["url"] for s in t["sources"]):
+            new_platform_source = not any(s["url"] == card["url"] for s in t["sources"])
+            if new_platform_source:
                 t["sources"].append(card["sources"][0])
-                t["text"] = t["text"] + "\n" + card["text"]
-                t["content_hash"] = hashlib.sha1(t["text"].encode()).hexdigest()
-                return "merged"
-            return "unchanged"
+            changed = self._put_part(t, key, body, card["fetched_at"])
+            return "merged" if new_platform_source else "updated" if changed else "unchanged"
         self.cards[card["id"]] = card
         if nn:
             self.by_name[nn] = card["id"]

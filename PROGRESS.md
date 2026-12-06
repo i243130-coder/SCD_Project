@@ -36,7 +36,7 @@
 - (nothing half-done; see Next up)
 
 ## Next up (agent can do)
-- [ ] M6 Postgres FTS + Qdrant backends behind the same `MemoryIndex` interface (today the KB loads the snapshot into memory; fine for ~2k cards, but §6.2/6.3 want Postgres `kb.*` tables + Qdrant)
+- [ ] M6 Postgres FTS + Qdrant backends behind the same `MemoryIndex` interface — **Talha's version (PR #2) is rebased onto the root layout; unit tests pass, the Postgres/Qdrant integration tests are skipped until a database is available** (today the KB loads the snapshot into memory; fine for ~2k cards, but §6.2/6.3 want Postgres `kb.*` tables + Qdrant)
 - [ ] M6i: write `kb.cards` / `kb.card_sources` / `kb.chunks` / `kb.ingestion_runs` rows and Qdrant points; trigger M7 `/recompute` + M13 drift after a run
 - [x] Grafana dashboard JSON (`k8s/base/grafana/dashboard.json`, 8 panels incl. the 6 required)
 - [ ] M13: persist `traces_index`
@@ -46,11 +46,13 @@
 - [ ] Bring up kind + Calico, deploy, run smoke + netpol tests, record results
 
 ## Waiting on human
-- [ ] Create the GitHub repo, add both members, protect `main` with the required checks (README "Repository settings")
-- [ ] Pick the hosted LLM provider; put `LLM_BASE_URL`, `LLM_API_KEY`, `HOSTED_MODEL` in `.env` / the Secret
+- [x] Create the GitHub repo (`i243130-coder/SCD_Project`); project moved to the repo root (PR #1) so Actions runs
+- [ ] Protect `main` with the required checks (ruleset must target `main` and be Active) + screenshot 01
+- [x] Hosted LLM chosen: **Groq free tier, `llama-3.1-8b-instant`** (decision record 0005; defaults in `.env.example` and the example Secret)
+- [ ] Create a free Groq key and put `LLM_API_KEY` in your local `.env` / the `app-secrets` Secret (never in git), then run `python jobs/finetune/label_with_hosted.py`
 - [ ] `GITHUB_TOKEN`; Product Hunt developer token (or confirm the YC dataset and its terms in a decision record); Reddit OAuth app (optional)
 - [ ] Choose the registry (local `kind-registry:5000` vs GHCR)
-- [ ] Run the scouts + ingestion to reach **≥ 1,500 cards from ≥ 3 sources**; save the count table to `docs/report/data.md`
+- [ ] **≥ 3 sources**: 3,900 real cards collected 2026-12-06 from **2** sources (HN 1,969, GitHub 1,931) — see `docs/report/data.md`. Third source needs the YC licence check or a Product Hunt/Reddit token
 - [ ] Write/confirm **≥ 20 retrieval queries** against real card ids (`eval/retrieval/queries.yaml` entries are `status: proposed` on a synthetic fixture)
 - [ ] Hand-check **≥ 60** fine-tuning labels: `python jobs/finetune/review_tool.py --member "<name>"`
 - [ ] Train on Colab/Kaggle (`jobs/finetune/train_colab.ipynb`), upload the GGUF as a release asset, set `MODEL_URL`
@@ -116,6 +118,8 @@ Legend: [x] implemented + tested in code · [~] implemented, needs a real run / 
 | Retrieval, hybrid+rerank (synthetic fixture, 25 proposed queries) | R@5 0.973, R@10 0.987, MRR 0.980, nDCG@10 0.964 | 2026-11-27 `python eval/retrieval/metrics.py --write-baseline` |
 | Retrieval, hybrid (same) | R@5 0.987, MRR 1.000 | same command |
 | UI | tsc ok, eslint 0 warnings, vite build ok, 9 component tests passed | 2026-11-27 `cd services/ui && npm run typecheck && npm run lint && npm test -- --run` |
+| Real KB (2 sources) | 3,900 cards: hackernews 1,969, github 1,931; re-runs add 0 / update 0 | 2026-12-06 `python jobs/ingestion/src/ingest.py --raw-dir data/raw --snapshot data/snapshot/cards.jsonl.gz` (details `docs/report/data.md`) |
+| Fine-tuning candidates | 360 unlabelled (60 per dimension, 90 per evidence strength 0–3, 360 distinct ideas) | 2026-12-06 `python jobs/finetune/build_dataset.py --kb http://127.0.0.1:18006 --n 360` → `jobs/finetune/data/raw/candidates.jsonl` (git-ignored) |
 | Replay determinism | decisions identical (25-record trace) | 2026-11-27 `python scripts/replay_run.py --trace <recorded>` |
 
 ## Known issues / decisions pending
