@@ -50,3 +50,25 @@ def test_pii_stripped():
     c = normalise(RAW[1], "t")
     assert "@someone" not in c["text"]
     assert "me@x.io" not in normalise(RAW[0], "t")["text"]
+
+
+def test_rerun_changes_nothing_and_keeps_merged_text():
+    # two HN posts linking the same product URL + a GitHub twin: a re-run must report 0 updates and keep every text
+    raw = [*RAW, {**RAW[0], "external_id": "9", "text": "Second launch post, now with waitlists"}]
+    store = CardStore()
+    ingest(raw, store, "2026-11-01T00:00:00+00:00")
+    hub = store.cards[card_id(RAW[0]["url"])]
+    before = (hub["content_hash"], hub["text"])
+    for _ in range(2):
+        rep = ingest(raw, store, "2026-11-02T00:00:00+00:00")
+        assert rep["added"] == 0 and rep["updated"] == 0 and rep["merged"] == 0
+    assert (hub["content_hash"], hub["text"]) == before
+    for needle in ("Manage RSVPs", "waitlists", "Open source club event manager"):
+        assert needle in hub["text"]
+
+
+def test_changed_source_text_counts_as_one_update():
+    store = CardStore()
+    ingest(RAW, store, "t1")
+    rep = ingest([{**RAW[2], "text": "RSVP pages with reminders"}], store, "t2")
+    assert rep["updated"] == 1 and "reminders" in store.cards[card_id(RAW[2]["url"])]["text"]

@@ -12,8 +12,6 @@ import yaml
 NS = "idea-validator"
 BASE = Path(__file__).parent / "base"
 TAG = "set-by-deploy"
-# Docker Desktop host gateway as seen from the kind node (`getent hosts host.docker.internal`); override for other hosts.
-LLM_HOST_CIDR = "192.168.65.254/32"
 
 # name: (replicas, extra env, volumes, resources override, tier)
 SERVICES: dict[str, dict] = {
@@ -295,19 +293,21 @@ def main() -> None:
                 "metadata": {"name": "app-secrets", "namespace": NS},
                 "type": "Opaque",
                 "stringData": {
-                    k: "CHANGE_ME"
-                    for k in (
-                        "POSTGRES_PASSWORD",
-                        "JWT_SECRET",
-                        "INTERNAL_TOKEN",
-                        "LLM_API_KEY",
-                        "LLM_BASE_URL",
-                        "HOSTED_MODEL",
-                        "GITHUB_TOKEN",
-                        "PRODUCTHUNT_TOKEN",
-                        "REDDIT_CLIENT_ID",
-                        "REDDIT_CLIENT_SECRET",
-                    )
+                    # non-secret defaults for the Groq free tier (decision record 0005); the key itself stays CHANGE_ME
+                    **{"LLM_BASE_URL": "https://api.groq.com/openai/v1", "HOSTED_MODEL": "llama-3.1-8b-instant"},
+                    **{
+                        k: "CHANGE_ME"
+                        for k in (
+                            "POSTGRES_PASSWORD",
+                            "JWT_SECRET",
+                            "INTERNAL_TOKEN",
+                            "LLM_API_KEY",
+                            "GITHUB_TOKEN",
+                            "PRODUCTHUNT_TOKEN",
+                            "REDDIT_CLIENT_ID",
+                            "REDDIT_CLIENT_SECRET",
+                        )
+                    },
                 },
             }
         ],
@@ -661,8 +661,8 @@ def main() -> None:
                 ],
             },
         ),
-        # LLM egress: the hosted-model stand-in (Ollama) runs on the developer host, reached through Docker Desktop's
-        # host gateway. Only the three LLM-calling services (ideation, scorer, critic) may reach ONE address on ONE port.
+        # LLM egress: the hosted model is a public HTTPS API (Groq, decision record 0005). Only the three LLM-calling
+        # services (ideation, scorer, critic) may open HTTPS to public addresses; private ranges stay blocked.
         # Everything else stays blocked from the internet; M5 (tools) remains the only service with general egress.
         "allow-llm-egress.yaml": np(
             "allow-llm-egress",
@@ -672,7 +672,17 @@ def main() -> None:
                 },
                 "policyTypes": ["Egress"],
                 "egress": [
-                    {"to": [{"ipBlock": {"cidr": LLM_HOST_CIDR}}], "ports": [{"protocol": "TCP", "port": 11434}]}
+                    {
+                        "to": [
+                            {
+                                "ipBlock": {
+                                    "cidr": "0.0.0.0/0",
+                                    "except": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+                                }
+                            }
+                        ],
+                        "ports": [{"protocol": "TCP", "port": 443}],
+                    }
                 ],
             },
         ),
