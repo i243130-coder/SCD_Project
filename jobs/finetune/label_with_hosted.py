@@ -32,7 +32,8 @@ SAVE_EVERY = 1  # save after every row: a stopped run loses nothing
 # request quota before 360 rows. One call every 9 s keeps almost every request inside the token budget.
 MIN_INTERVAL_S = float(os.environ.get("LABEL_MIN_INTERVAL_S", "9"))
 CALL_TIMEOUT_S = float(os.environ.get("LABEL_CALL_TIMEOUT_S", "60"))
-MAX_WAIT_S = 120.0
+# a rolling tokens-per-day cap frees a little every few minutes: short waits are fine, hours are not
+MAX_WAIT_S = float(os.environ.get("LABEL_MAX_WAIT_S", "900"))
 
 
 class QuotaExhausted(Exception):
@@ -158,7 +159,12 @@ async def run(
 async def main() -> None:
     llm = LLMClient()
     rows = read_jsonl(CANDIDATES)
-    out = await run(llm, rows, read_jsonl(DRAFTS), lambda rs: write_jsonl(DRAFTS, rs), Pacer(MIN_INTERVAL_S))
+    try:
+        out = await run(llm, rows, read_jsonl(DRAFTS), lambda rs: write_jsonl(DRAFTS, rs), Pacer(MIN_INTERVAL_S))
+    except QuotaExhausted as e:
+        done = sum(is_done(r) for r in read_jsonl(DRAFTS))
+        print(f"stopped: {e}\n{done}/{len(rows)} drafted and saved; re-run later to continue", file=sys.stderr)
+        return
     failed = sum(not is_done(r) for r in out)
     invented = sum(r["label"].get("dropped_invented_ids", 0) for r in out)
     print(
