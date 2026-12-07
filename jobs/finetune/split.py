@@ -1,5 +1,6 @@
-"""Group-aware 80/20 split BY IDEA (seed fixed): one idea never appears in both train and test.
-Hand-checked examples go to the test/eval set. Writes train.jsonl, test.jsonl, checked_ids.txt, dataset_card.md."""
+"""Group-aware split BY IDEA (seed fixed): ~70% train / 10% val / 20% test; one idea never appears in two sets.
+Hand-checked examples go to test (final comparison only); training early-stops on val. Writes train.jsonl,
+val.jsonl, test.jsonl, checked_ids.txt, dataset_card.md."""
 
 from __future__ import annotations
 
@@ -15,31 +16,38 @@ HERE = Path(__file__).parent
 SEED = 42
 
 
+def usable(r: dict[str, Any]) -> bool:
+    """A training target must be a real label: drafts that failed are never taught to the model."""
+    lab = r.get("label") or {}
+    return bool(lab) and not str(lab.get("reason", "")).startswith("draft failed")
+
+
 def split(
-    rows: list[dict[str, Any]], test_frac: float = 0.2, seed: int = SEED
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    rows: list[dict[str, Any]], test_frac: float = 0.2, val_frac: float = 0.1, seed: int = SEED
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Group-aware split BY IDEA into train / val / test. Hand-checked ideas go to test, which is used ONLY for the
+    final comparison (compare_models.py); val (held out from the rest) is what training early-stops on."""
     excl = labelled_ideas()
     rows = [r for r in rows if norm(r["idea"].split(":", 1)[-1]) not in excl and norm(r["idea"]) not in excl]
+    ideas = {r["idea_id"] for r in rows}
     checked_ideas = {r["idea_id"] for r in rows if r.get("checked")}
-    others = sorted({r["idea_id"] for r in rows} - checked_ideas)
+    others = sorted(ideas - checked_ideas)
     random.Random(seed).shuffle(others)
-    n_test_target = int(test_frac * len({r["idea_id"] for r in rows}))
-    test_ideas = checked_ideas | set(others[: max(0, n_test_target - len(checked_ideas))])
-    train = [
-        r
-        for r in rows
-        if r["idea_id"] not in test_ideas
-        and r.get("label", {}).get("score") is not None
-        or (r["idea_id"] not in test_ideas and r.get("label"))
-    ]
+    n_test_extra = max(0, int(test_frac * len(ideas)) - len(checked_ideas))
+    test_ideas = checked_ideas | set(others[:n_test_extra])
+    rest = others[n_test_extra:]
+    val_ideas = set(rest[: max(1, int(val_frac * len(ideas)))]) if rest else set()
     test = [r for r in rows if r["idea_id"] in test_ideas]
-    return train, test
+    val = [r for r in rows if r["idea_id"] in val_ideas and usable(r)]
+    train = [r for r in rows if r["idea_id"] not in test_ideas | val_ideas and usable(r)]
+    return train, val, test
 
 
 def main() -> None:
     rows = read_jsonl(HERE / "data/raw/drafts.jsonl")
-    train, test = split(rows)
+    train, val, test = split(rows)
     write_jsonl(HERE / "data/train.jsonl", [to_chat(r) for r in train])
+    write_jsonl(HERE / "data/val.jsonl", [to_chat(r) for r in val])
     write_jsonl(HERE / "data/test.jsonl", [to_chat(r) | {"checked": r.get("checked", False)} for r in test])
     checked = [r for r in rows if r.get("checked")]
     (HERE / "data/checked_ids.txt").write_text(
@@ -52,7 +60,8 @@ def main() -> None:
     lines = [
         "# Dataset card",
         "",
-        f"- examples: {len(rows)} (train {len(train)}, test {len(test)})",
+        f"- examples: {len(rows)} (train {len(train)}, val {len(val)} for early stopping, test {len(test)})",
+        f"- failed drafts left out of train/val: {sum(not usable(r) for r in rows)}",
         f"- hand-checked: {len(checked)} (all in test)",
         f"- train sha256: {h}",
         "",

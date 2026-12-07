@@ -1,6 +1,6 @@
 """QLoRA fine-tuning (PEFT + TRL SFTTrainer). Run on Colab/Kaggle GPU (human). Same code as train_colab.ipynb.
 pip install "transformers==4.46.3" "trl==0.12.1" "peft==0.13.2" "bitsandbytes==0.44.1" datasets accelerate
-python train.py --train data/train.jsonl --eval data/test.jsonl --out out/scorer-lora"""
+python train.py --train data/train.jsonl --eval data/val.jsonl --out out/scorer-lora"""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def main() -> None:
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--train", default="data/train.jsonl")
-    ap.add_argument("--eval", default="data/test.jsonl")
+    ap.add_argument("--eval", default="data/val.jsonl")  # never test.jsonl: that is for the final comparison
     ap.add_argument("--out", default="out/scorer-lora")
     ap.add_argument("--settings", default="settings.yaml")
     a = ap.parse_args()
