@@ -51,3 +51,20 @@ def to_chat(ex: dict[str, Any]) -> dict[str, Any]:
         "idea_id": ex["idea_id"],
         "dimension": ex["dimension"],
     }
+
+
+CHECKS = Path(__file__).parent / "data/raw/checks.jsonl"
+
+
+def key(r: dict[str, Any]) -> str:
+    return f"{r['idea_id']}|{r['dimension']}"
+
+
+def with_checks(drafts: list[dict[str, Any]], checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Overlay human checks (kept in their own file, which the labelling run never writes) onto the drafts."""
+    by_key = {c["key"]: c for c in checks}
+    out = []
+    for d in drafts:
+        c = by_key.get(key(d))
+        out.append(d | {"label": c["label"], "checked": True, "checked_by": c["checked_by"]} if c else d)
+    return out
