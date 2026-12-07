@@ -1,6 +1,7 @@
 # Pinned dev/test dependencies (generated from the dev venv with pip freeze)
 fastapi==0.165.0
 uvicorn==0.54.0
+python-multipart==0.0.34  # review_tool.py form posts
 pydantic[email]==2.14.4
 pydantic-settings==2.16.3
 httpx==0.29.0

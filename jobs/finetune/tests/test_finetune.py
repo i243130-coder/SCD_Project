@@ -205,3 +205,49 @@ async def test_hung_call_times_out_and_is_retried(monkeypatch):
     llm = Hang([])
     label = await lw.draft_one(llm, ROW)
     assert label["score"] == 2.0 and llm.calls == 2
+
+
+def _draft(i, failed=False):
+    reason = "draft failed: x" if failed else "ok"
+    return {
+        "idea_id": f"card_{i}",
+        "dimension": "risk",
+        "idea": f"idea {i}",
+        "evidence": [{"evidence_id": "e1", "quote": "q"}],
+        "label": {"score": 2.0, "confidence": 0.5, "evidence_ids": ["e1"], "reason": reason},
+        "checked": False,
+        "checked_by": None,
+    }
+
+
+def test_checks_survive_a_labelling_rewrite_and_overlay_drafts():
+    from common import with_checks
+
+    checks = [{"key": "card_1|risk", "label": {"score": 4.0}, "checked_by": "Ali"}]
+    rewritten = [_draft(2), _draft(1), _draft(0)]  # the labeller rewrote and reordered drafts.jsonl
+    merged = {r["idea_id"]: r for r in with_checks(rewritten, checks)}
+    assert merged["card_1"]["checked"] and merged["card_1"]["checked_by"] == "Ali"
+    assert merged["card_1"]["label"]["score"] == 4.0
+    assert not merged["card_0"]["checked"]
+
+
+def test_review_tool_saves_to_checks_file_and_hides_failed(tmp_path, monkeypatch):
+    import review_tool
+    from common import read_jsonl, write_jsonl
+    from fastapi.testclient import TestClient
+
+    drafts, checks = tmp_path / "drafts.jsonl", tmp_path / "checks.jsonl"
+    write_jsonl(drafts, [_draft(0, failed=True), _draft(1)])
+    monkeypatch.setattr(review_tool, "DRAFTS", drafts)
+    monkeypatch.setattr(review_tool, "CHECKS", checks)
+    review_tool.MEMBER["name"] = "Ali"
+    c = TestClient(review_tool.app)
+    page = c.get("/").text
+    assert "idea 1" in page and "idea 0" not in page  # failed drafts are not offered for review
+    before = drafts.read_text()
+    c.post("/save", data={"k": "card_1|risk", "score": "9", "confidence": "0.8", "ids": "e1,bogus", "reason": "r"})
+    assert drafts.read_text() == before  # drafts.jsonl is never written by the review tool
+    (saved,) = read_jsonl(checks)
+    assert saved["checked_by"] == "Ali" and saved["label"]["score"] is None  # out-of-range score -> abstain
+    assert saved["label"]["evidence_ids"] == ["e1"]
+    assert "All 1 drafted labels reviewed" in c.get("/").text
