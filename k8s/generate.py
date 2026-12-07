@@ -298,7 +298,7 @@ def main() -> None:
                 "type": "Opaque",
                 "stringData": {
                     # non-secret defaults for the Groq free tier (decision record 0005); the key itself stays CHANGE_ME
-                    **{"LLM_BASE_URL": "https://api.groq.com/openai/v1", "HOSTED_MODEL": "llama-3.1-8b-instant"},
+                    **{"LLM_BASE_URL": "https://api.groq.com/openai/v1", "HOSTED_MODEL": "openai/gpt-oss-20b"},
                     **{
                         k: "CHANGE_ME"
                         for k in (
