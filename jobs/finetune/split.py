@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from common import labelled_ideas, norm, read_jsonl, to_chat, write_jsonl
+from common import CHECKS, labelled_ideas, norm, read_jsonl, to_chat, with_checks, write_jsonl
 
 HERE = Path(__file__).parent
 SEED = 42
@@ -44,7 +44,7 @@ def split(
 
 
 def main() -> None:
-    rows = read_jsonl(HERE / "data/raw/drafts.jsonl")
+    rows = with_checks(read_jsonl(HERE / "data/raw/drafts.jsonl"), read_jsonl(CHECKS))
     train, val, test = split(rows)
     write_jsonl(HERE / "data/train.jsonl", [to_chat(r) for r in train])
     write_jsonl(HERE / "data/val.jsonl", [to_chat(r) for r in val])

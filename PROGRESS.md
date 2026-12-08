@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current phase: 1–5 code complete (walking skeleton + core logic); Phase 1 cluster/Jenkins bring-up and Phases 2/3/7/8 data work need the humans
-## Last updated: 2026-11-27 by agent session (Claude via Claude Code)
+## Last updated: 2026-12-08 by agent session (Claude via Claude Code). Hand-off for the next agent: see HANDOFF.md
 
 ## Done
 - [x] Phase 0: repo layout (§4), `.env.example`, `.gitignore`, `.dockerignore`, `.gitleaks.toml`, `pyproject.toml`, pinned `requirements-dev.txt`, PR/issue templates, AI-usage log, decision-record template, contribution table template
@@ -48,14 +48,14 @@
 ## Waiting on human
 - [x] Create the GitHub repo (`i243130-coder/SCD_Project`); project moved to the repo root (PR #1) so Actions runs
 - [ ] Protect `main` with the required checks (ruleset must target `main` and be Active) + screenshot 01
-- [x] Hosted LLM chosen: **Groq free tier, `llama-3.1-8b-instant`** (decision record 0005; defaults in `.env.example` and the example Secret)
-- [ ] Create a free Groq key and put `LLM_API_KEY` in your local `.env` / the `app-secrets` Secret (never in git), then run `python jobs/finetune/label_with_hosted.py`
+- [x] Hosted LLM chosen: **Groq free tier, `openai/gpt-oss-20b`** (`llama-3.1-8b-instant` was retired; decision record 0005)
+- [x] Groq key in Muhammad Zain's local `.env` only (git-ignored); label drafting running since 2026-12-07 (~160 drafts/day on the free tier). TODO(human): regenerate the key after the project
 - [ ] `GITHUB_TOKEN`; Product Hunt developer token (or confirm the YC dataset and its terms in a decision record); Reddit OAuth app (optional)
 - [ ] Choose the registry (local `kind-registry:5000` vs GHCR)
 - [ ] **≥ 3 sources**: 3,900 real cards collected 2026-12-06 from **2** sources (HN 1,969, GitHub 1,931) — see `docs/report/data.md`. Third source needs the YC licence check or a Product Hunt/Reddit token
 - [ ] Check + confirm **≥ 20** of the 26 proposed real-card queries in `eval/retrieval/queries_real.yaml` (`python eval/retrieval/show_cards.py <ids>`), set `status: confirmed` + `reviewed_by`
 - [ ] Decide the retrieval default (decision 0004 update): keyword beats hybrid+rerank on real data with the hashing embedder
-- [ ] Hand-check **≥ 60** fine-tuning labels: `python jobs/finetune/review_tool.py --member "<name>"`
+- [x] Hand-check **≥ 60** fine-tuning labels: **69 checked by Muhammad Zain Bin Jabir** on 2026-12-07/08 (`jobs/finetune/labels/human_checks.jsonl`, committed: ids + human labels only)
 - [ ] Train on Colab/Kaggle (`jobs/finetune/train_colab.ipynb`), upload the GGUF as a release asset, set `MODEL_URL`
 - [ ] Label the tuning set (≥ 40 ideas, both members): `python eval/labelled/label_helper.py --member "<name>"`
 - [ ] Deliberate merge-conflict PR (§23), real PR reviews, screenshots (`docs/screenshots/captions.md`)
@@ -123,6 +123,7 @@ Legend: [x] implemented + tested in code · [~] implemented, needs a real run / 
 | Real KB after spam filter | 3,807 cards (hackernews 1,969, github 1,838); 93 fake "for Windows 10/11" repos removed | 2026-12-06 `python jobs/ingestion/src/ingest.py ...` (`docs/report/data.md`) |
 | Retrieval on the real KB (26 agent-proposed queries, pooled, NOT human-confirmed) | keyword R@5 0.781 MRR 0.955; hybrid_rerank R@5 0.611 MRR 0.897 | 2026-12-06 `python eval/retrieval/metrics.py data/snapshot/cards.jsonl.gz eval/retrieval/queries_real.yaml` (decision 0004) |
 | Fine-tuning candidates | 360 unlabelled (60 per dimension, 90 per evidence strength 0–3, 360 distinct ideas) | 2026-12-06 `python jobs/finetune/build_dataset.py --kb http://127.0.0.1:18006 --n 360` → `jobs/finetune/data/raw/candidates.jsonl` (git-ignored) |
+| Fine-tuning labels | 123 of 360 drafted by `openai/gpt-oss-20b` (run still going); 69 hand-checked (39 abstain, 30 scored) | 2026-12-08 count of `jobs/finetune/data/raw/drafts.jsonl` and `jobs/finetune/labels/human_checks.jsonl` |
 | Replay determinism | decisions identical (25-record trace) | 2026-11-27 `python scripts/replay_run.py --trace <recorded>` |
 
 ## Known issues / decisions pending
