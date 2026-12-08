@@ -1,5 +1,5 @@
 """Human check of drafted labels: python jobs/finetune/review_tool.py --member "Name"  -> http://127.0.0.1:8765
-Checks are written to data/raw/checks.jsonl (keyed by idea|dimension), NOT into drafts.jsonl, so reviewing is safe
+Checks are written to labels/human_checks.jsonl (committed) (keyed by idea|dimension), NOT into drafts.jsonl, so reviewing is safe
 while label_with_hosted.py is still running and rewriting the drafts. Failed drafts are not shown."""
 
 from __future__ import annotations

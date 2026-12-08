@@ -53,7 +53,7 @@ def to_chat(ex: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-CHECKS = Path(__file__).parent / "data/raw/checks.jsonl"
+CHECKS = Path(__file__).parent / "labels/human_checks.jsonl"  # committed: ids + human labels only, no post text
 
 
 def key(r: dict[str, Any]) -> str:
