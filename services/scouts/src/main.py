@@ -66,6 +66,7 @@ async def run_sources(
     async def one(name: str) -> None:
         src: Source = (factory or (lambda n: SOURCES[n](run_id=run_id)))(name)
         src.any_words = any_words
+        src.fresh = query is None  # polling for new items since the cursor
         try:
             items, cur = await src.fetch_since(None if query else cursors.get(name), query, max_pages)
         except SourceDown as e:  # one source down -> the others still succeed

@@ -43,6 +43,8 @@ class FetchRequest(BaseModel):
     params: dict[str, Any] = {}
     method: Literal["GET", "POST"] = "GET"
     json_body: dict[str, Any] | None = None
+    # a scheduled scout asks "what is new since my cursor": an answer from the cache can be hours old and empty
+    fresh: bool = False
 
 
 class FetchResponse(BaseModel):
@@ -116,7 +118,7 @@ async def fetch(req: FetchRequest, x_run_id: str | None = Header(default=None)) 
     cache_key = "fetchcache:" + json.dumps([req.method, req.url, req.params, req.json_body], sort_keys=True)
     # One download per request key. It continues when the caller gives up, so a retry joins it or finds it in the cache
     # (the YC file can take longer than a scout waits).
-    task = _inflight.get(cache_key)
+    task = _inflight.get(cache_key) if not req.fresh else None
     if task is None or task.get_loop() is not asyncio.get_running_loop():
         task = asyncio.create_task(_download(req, host, cache_key))
         _inflight[cache_key] = task
@@ -157,7 +159,7 @@ def _forget(key: str, task: asyncio.Task[FetchResponse]) -> None:
 
 async def _download(req: FetchRequest, host: str, cache_key: str) -> FetchResponse:
     r = _redis()
-    cached = await r.get(cache_key)
+    cached = None if req.fresh else await r.get(cache_key)
     if cached:
         data = json.loads(cached)
         return FetchResponse(**data, from_cache=True)

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from ivcommon.config import get_settings
 from src import main
-from src.robots import RobotsCache
+from src.robots import RobotsCache, Rules
 
 
 @pytest.fixture
@@ -48,6 +48,17 @@ def test_fetch_sanitises_and_caches(client):
     r2 = c.post("/fetch", json={"url": "https://hn.algolia.com/api/v1/search", "params": {"query": "x"}})
     assert r2.json()["from_cache"] is True
     assert route.call_count == 1
+
+
+def test_a_fresh_request_is_not_answered_from_the_cache(client):
+    """A scheduled scout's "new since the cursor" query got a cached, empty answer for up to 6 hours."""
+    c, mock = client
+    route = mock.get("https://hn.algolia.com/api/v1/search_by_date").respond(200, json={"hits": []})
+    body = {"url": "https://hn.algolia.com/api/v1/search_by_date", "params": {"numericFilters": "created_at_i>1"}}
+    assert c.post("/fetch", json=body).json()["from_cache"] is False
+    assert c.post("/fetch", json=body).json()["from_cache"] is True
+    assert c.post("/fetch", json={**body, "fresh": True}).json()["from_cache"] is False
+    assert route.call_count == 2
 
 
 def test_planted_instruction_is_recorded_in_the_runs_trace(client, monkeypatch):
@@ -121,6 +132,26 @@ async def test_robots_cache_reuses_parse():
     assert len(calls) == 1
 
 
+async def test_robots_wildcards_and_longest_match_follow_rfc_9309():
+    """hacker-news.firebaseio.com allows only its .json files; urllib.robotparser refused all of them."""
+    firebase = "User-agent: *\nAllow: /*.json$\nAllow: /*.json?*$\nDisallow: /\n"
+
+    async def fetcher(url):
+        return 200, firebase
+
+    rc = RobotsCache(fetcher, "IdeaValidatorStudentProject/1.0")
+    assert await rc.allowed("https://hacker-news.firebaseio.com/v0/item/8863.json")
+    assert await rc.allowed("https://hacker-news.firebaseio.com/v0/topstories.json?print=pretty")
+    assert not await rc.allowed("https://hacker-news.firebaseio.com/v0/")
+    assert not await rc.allowed("https://hacker-news.firebaseio.com/v0/item/8863.json.bak")
+    own = "User-agent: other\nDisallow:\n\nUser-agent: ideavalidatorstudentproject\nDisallow: /a\nAllow: /a/b\n"
+    r = Rules(own, "IdeaValidatorStudentProject/1.0")
+    assert not r.allowed("https://x.com/a/c") and r.allowed("https://x.com/a/b/c") and r.allowed("https://x.com/z")
+    two = "User-agent: a\nDisallow:\nUser-agent: b\nDisallow: /\n"
+    assert Rules(two, "a/1").allowed("https://x.com/p") and not Rules(two, "b/1").allowed("https://x.com/p")
+    assert Rules("User-agent: *\nDisallow: /p\nAllow: /p\n", "UA").allowed("https://x.com/p")  # a tie: Allow
+
+
 @pytest.mark.parametrize(
     "url",
     [
@@ -168,3 +199,19 @@ async def test_download_goes_on_after_the_caller_gave_up(client):
     await asyncio.sleep(0.05)
     gate.set()
     assert (await retry).content == "[1]" and route.call_count == 1
+
+
+def test_concurrent_requests_cannot_all_take_the_same_token():
+    # Requests that arrive together used to read the same count and all pass; the bucket is one transaction now.
+    from src.ratelimit import TokenBucket
+
+    class Slow(fakeredis.aioredis.FakeRedis):  # lets other requests run between the read and the write
+        async def execute_command(self, *args, **kwargs):
+            await asyncio.sleep(0)
+            return await super().execute_command(*args, **kwargs)
+
+    async def go():
+        r = Slow()
+        return await asyncio.gather(*(TokenBucket(r, 0.0001, 5).acquire("x.example", now=1000.0) for _ in range(12)))
+
+    assert sum(asyncio.run(go())) == 5

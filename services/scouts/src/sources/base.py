@@ -36,6 +36,7 @@ class Source:
     rate_per_s = 1.0
     max_failures = 3
     any_words = False  # on-demand idea search: match any of the query words, best match first
+    fresh = False  # scheduled run from a cursor: M5 must not answer from its cache
 
     def __init__(
         self,
@@ -77,6 +78,7 @@ class Source:
                         "params": params or {},
                         "method": method,
                         "json_body": json_body,
+                        "fresh": self.fresh,
                     },
                 )
             except httpx.HTTPError:
