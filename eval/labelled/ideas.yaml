@@ -1,7 +1,8 @@
 # Human-labelled tuning set (§22). >= 40 ideas recommended. TODO(human): BOTH members label independently,
 # resolve differences, record labelled_by + disagreement notes. The agent must NOT fill human_verdict.
 # These ideas are only for tuning/measuring; jobs/finetune/build_dataset.py excludes them (tested).
-# Helper: python eval/labelled/label_helper.py  (interactive, fills human_verdict for you)
+# The idea and profile texts lab_003-lab_040 were drafted by AI (Claude, 2026-12-08); every verdict comes from the members.
+# Helper: python eval/labelled/label_helper.py --member "<name>", then --resolve together (fills human_verdict)
 ideas:
   - id: lab_001
     idea: "RSVP and attendance tool for university robotics societies, web only"
@@ -12,6 +13,234 @@ ideas:
   - id: lab_002
     idea: "General-purpose ticketing platform to compete with Eventbrite worldwide"
     profile: {skills: [python], hours_per_week: 5, weeks_available: 10, team_size: 1, compute: laptop, goal: startup, interests: []}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_003
+    idea: "Browser extension that saves lecture slides and lets students attach private notes to each page"
+    profile: {skills: [python, react], hours_per_week: 8, weeks_available: 12, team_size: 2, compute: laptop, goal: course_project, interests: [education]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_004
+    idea: "Self-hosted uptime monitor for small open-source projects with a public status page"
+    profile: {skills: [go, docker], hours_per_week: 12, weeks_available: 14, team_size: 2, compute: laptop, goal: portfolio, interests: [devops]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_005
+    idea: "AI model that reads chest X-rays and gives patients a diagnosis at home"
+    profile: {skills: [python, ml], hours_per_week: 15, weeks_available: 12, team_size: 2, compute: free_gpu, goal: startup, interests: [health]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_006
+    idea: "Command-line tool that explains failing CI logs in plain language"
+    profile: {skills: [python], hours_per_week: 10, weeks_available: 10, team_size: 1, compute: laptop, goal: portfolio, interests: [devtools]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_007
+    idea: "Marketplace that connects local farmers directly with restaurants, with payments and delivery tracking"
+    profile: {skills: [react, node], hours_per_week: 20, weeks_available: 20, team_size: 2, compute: laptop, goal: startup, interests: [food]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_008
+    idea: "Expense splitting web page for students sharing a hostel room"
+    profile: {skills: [javascript], hours_per_week: 5, weeks_available: 8, team_size: 1, compute: laptop, goal: course_project, interests: [finance]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_009
+    idea: "Mobile app that identifies rare Himalayan mosses from photos"
+    profile: {skills: [flutter, ml], hours_per_week: 10, weeks_available: 16, team_size: 2, compute: free_gpu, goal: portfolio, interests: [nature]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_010
+    idea: "Yet another to-do list app with projects, tags and reminders"
+    profile: {skills: [react], hours_per_week: 6, weeks_available: 8, team_size: 1, compute: laptop, goal: portfolio, interests: [productivity]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_011
+    idea: "Tool that finds unused dependencies in a Python project and opens a pull request removing them"
+    profile: {skills: [python, git], hours_per_week: 8, weeks_available: 12, team_size: 2, compute: laptop, goal: portfolio, interests: [devtools]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_012
+    idea: "Full hospital management system with billing, pharmacy, lab and mobile apps"
+    profile: {skills: [java], hours_per_week: 6, weeks_available: 10, team_size: 1, compute: laptop, goal: course_project, interests: [health]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_013
+    idea: "Flashcard generator that builds quiz questions from a student's own PDF notes"
+    profile: {skills: [python, react], hours_per_week: 12, weeks_available: 14, team_size: 2, compute: free_gpu, goal: portfolio, interests: [education]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_014
+    idea: "Crypto trading signals sent by SMS to paying subscribers"
+    profile: {skills: [python], hours_per_week: 15, weeks_available: 12, team_size: 2, compute: laptop, goal: startup, interests: [finance]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_015
+    idea: "Accessibility checker that reports colour contrast and missing labels on a web page"
+    profile: {skills: [javascript], hours_per_week: 8, weeks_available: 10, team_size: 1, compute: laptop, goal: course_project, interests: [accessibility]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_016
+    idea: "Smart scheduler that proposes meeting times for teams across time zones"
+    profile: {skills: [react, backend], hours_per_week: 10, weeks_available: 12, team_size: 2, compute: laptop, goal: startup, interests: [productivity]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_017
+    idea: "Scraper that collects private profiles from social networks to build sales lead lists"
+    profile: {skills: [python], hours_per_week: 20, weeks_available: 12, team_size: 2, compute: paid, goal: startup, interests: [marketing]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_018
+    idea: "Offline-first attendance register for village schools with poor internet"
+    profile: {skills: [kotlin, backend], hours_per_week: 12, weeks_available: 16, team_size: 2, compute: laptop, goal: portfolio, interests: [education]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_019
+    idea: "New general-purpose programming language with its own compiler and package manager"
+    profile: {skills: [c++], hours_per_week: 10, weeks_available: 12, team_size: 1, compute: laptop, goal: portfolio, interests: [compilers]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_020
+    idea: "Dashboard showing the carbon footprint of a company's cloud bill"
+    profile: {skills: [python, react], hours_per_week: 15, weeks_available: 16, team_size: 2, compute: laptop, goal: startup, interests: [climate]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_021
+    idea: "Habit tracker that only lets you follow one habit at a time"
+    profile: {skills: [flutter], hours_per_week: 6, weeks_available: 10, team_size: 1, compute: laptop, goal: portfolio, interests: [wellbeing]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_022
+    idea: "Tool for left-handed calligraphy teachers to share practice sheets"
+    profile: {skills: [html, javascript], hours_per_week: 5, weeks_available: 8, team_size: 1, compute: laptop, goal: course_project, interests: [art]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_023
+    idea: "Invoice reminder service for freelancers that emails late-paying clients"
+    profile: {skills: [node, react], hours_per_week: 12, weeks_available: 12, team_size: 2, compute: laptop, goal: startup, interests: [freelancing]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_024
+    idea: "Real-time multiplayer whiteboard for tutoring with voice chat and recording"
+    profile: {skills: [react, websockets], hours_per_week: 10, weeks_available: 10, team_size: 2, compute: laptop, goal: portfolio, interests: [education]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_025
+    idea: "Local-first password manager for families"
+    profile: {skills: [rust], hours_per_week: 15, weeks_available: 20, team_size: 2, compute: laptop, goal: portfolio, interests: [security]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_026
+    idea: "Schema diff viewer that shows database migrations as a readable changelog"
+    profile: {skills: [python, sql], hours_per_week: 8, weeks_available: 10, team_size: 1, compute: laptop, goal: portfolio, interests: [databases]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_027
+    idea: "Website for streaming pirated films with a recommendation engine"
+    profile: {skills: [react, python], hours_per_week: 15, weeks_available: 12, team_size: 2, compute: paid, goal: startup, interests: [entertainment]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_028
+    idea: "Chatbot that answers questions about a university's handbook and cites the page"
+    profile: {skills: [python, ml], hours_per_week: 10, weeks_available: 12, team_size: 2, compute: free_gpu, goal: course_project, interests: [education]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_029
+    idea: "Train a 70B-parameter foundation model for the Urdu language from scratch"
+    profile: {skills: [python, pytorch], hours_per_week: 20, weeks_available: 14, team_size: 2, compute: laptop, goal: portfolio, interests: [nlp]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_030
+    idea: "Bus arrival board for one campus shuttle route using drivers' phones"
+    profile: {skills: [kotlin, backend], hours_per_week: 10, weeks_available: 12, team_size: 2, compute: laptop, goal: course_project, interests: [transport]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_031
+    idea: "Sleep sound mixer for owners of retired racing greyhounds"
+    profile: {skills: [javascript], hours_per_week: 4, weeks_available: 8, team_size: 1, compute: laptop, goal: startup, interests: [pets]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_032
+    idea: "Code review assistant that checks pull requests against a team's written style guide"
+    profile: {skills: [python, api], hours_per_week: 14, weeks_available: 14, team_size: 2, compute: paid, goal: startup, interests: [devtools]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_033
+    idea: "RSS reader that groups articles covering the same story"
+    profile: {skills: [python, react], hours_per_week: 10, weeks_available: 14, team_size: 2, compute: laptop, goal: portfolio, interests: [news]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_034
+    idea: "Inventory tracker for a university electronics lab with QR codes"
+    profile: {skills: [python, html], hours_per_week: 8, weeks_available: 10, team_size: 2, compute: laptop, goal: course_project, interests: [hardware]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_035
+    idea: "Learning app for children under 13 with public chat rooms"
+    profile: {skills: [flutter, backend], hours_per_week: 12, weeks_available: 14, team_size: 2, compute: laptop, goal: startup, interests: [education]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_036
+    idea: "Documentation site generator that tests every code sample in the docs"
+    profile: {skills: [typescript], hours_per_week: 12, weeks_available: 16, team_size: 2, compute: laptop, goal: portfolio, interests: [devtools]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_037
+    idea: "Second-hand textbook exchange for one campus, cash on handover"
+    profile: {skills: [react, backend], hours_per_week: 7, weeks_available: 10, team_size: 2, compute: laptop, goal: course_project, interests: [education]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_038
+    idea: "Support inbox that merges email, WhatsApp and Instagram messages for small shops"
+    profile: {skills: [node, react], hours_per_week: 18, weeks_available: 20, team_size: 2, compute: laptop, goal: startup, interests: [e-commerce]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_039
+    idea: "Kubernetes cost alert that posts to Slack when a namespace exceeds its budget"
+    profile: {skills: [go, kubernetes], hours_per_week: 10, weeks_available: 12, team_size: 2, compute: laptop, goal: portfolio, interests: [devops]}
+    human_verdict: null
+    labelled_by: []
+    notes: ""
+  - id: lab_040
+    idea: "Underground cave humidity logbook for amateur mycologists"
+    profile: {skills: [python], hours_per_week: 5, weeks_available: 8, team_size: 1, compute: laptop, goal: portfolio, interests: [science]}
     human_verdict: null
     labelled_by: []
     notes: ""
