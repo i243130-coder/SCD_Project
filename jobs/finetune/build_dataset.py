@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from common import DIMS, ROOT, labelled_ideas, norm, write_jsonl
+from common import DIMS, ROOT, filter_spam, labelled_ideas, norm, write_jsonl
 
 
 def is_product_idea(c: dict[str, Any]) -> bool:
@@ -43,6 +43,7 @@ def build(
     cards: list[dict[str, Any]], search: Any, n: int, seed: int = 13, exclude: set[str] | None = None
 ) -> list[dict[str, Any]]:
     rng = random.Random(seed)
+    cards, _ = filter_spam(cards)  # old snapshots may still hold spam repos
     exclude = exclude if exclude is not None else labelled_ideas()
     pool = [
         c
@@ -90,9 +91,10 @@ def main() -> None:
     def search(q: str, k: int) -> list[dict[str, Any]]:
         return httpx.post(f"{a.kb}/search", json={"query": q, "k": k, "mode": a.mode}, timeout=30).json()["results"]
 
+    cards, spam = filter_spam(cards)
     rows = build(cards, search, a.n)
     write_jsonl(Path(__file__).parent / "data/raw/candidates.jsonl", rows)
-    print(f"{len(rows)} candidates written (unlabelled)")
+    print(f"{len(rows)} candidates written (unlabelled); spam cards left out of the pool: {sum(spam.values())} {spam}")
 
 
 if __name__ == "__main__":

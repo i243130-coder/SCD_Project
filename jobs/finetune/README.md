@@ -12,8 +12,10 @@ not a smarter model than the hosted one.
 | 5. Train QLoRA on Qwen2.5-1.5B-Instruct | **HUMAN on Colab/Kaggle** | open `train_colab.ipynb` (settings in `settings.yaml`) |
 | 6. Merge + GGUF Q4_K_M | human | `python merge_and_quantize.py --adapter out/scorer-lora --llama-cpp ~/llama.cpp --out out/scorer-q4_k_m.gguf` |
 | 7. Upload weights as a GitHub Release asset (never commit) | human | `gh release create model-v1 out/scorer-q4_k_m.gguf` |
-| 8. Import into the cluster | human | set `MODEL_URL`, `kubectl apply -f k8s/base/jobs/model-import-job.yaml`, set `SCORER_BACKEND=gguf` |
-| 9. Compare base vs fine-tuned vs hosted | human runs | `python compare_models.py --scorer-base … --scorer-ft … --scorer-hosted …` |
+| 8. Import into the cluster | human | fill `MODEL` (URL + sha256) in `k8s/generate.py`, re-run it, deploy, then run the import Job: see `docs/LOCAL_MODEL_HANDOVER.md` |
+| 9. Compare base vs fine-tuned vs hosted | human runs | `python jobs/finetune/compare_models.py --base <base>.gguf --fine-tuned out/scorer-q4_k_m.gguf` (hosted model from `.env`) |
+
+Training rows use the running scorer's own prompt (`serving.py` imports M9 and M10), including the computed features.
 
 Rules: the agent never sets `checked: true`; tuning-set ideas (`eval/labelled/ideas.yaml`) never enter training
 (tested in `tests/test_finetune.py`); `settings.yaml` + the dataset hash are committed; weights are not.

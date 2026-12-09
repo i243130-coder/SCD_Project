@@ -251,3 +251,180 @@ def test_review_tool_saves_to_checks_file_and_hides_failed(tmp_path, monkeypatch
     assert saved["checked_by"] == "Ali" and saved["label"]["score"] is None  # out-of-range score -> abstain
     assert saved["label"]["evidence_ids"] == ["e1"]
     assert "All 1 drafted labels reviewed" in c.get("/").text
+
+
+def test_spam_cards_are_left_out_of_candidates():
+    spam = {
+        "id": "card_spam",
+        "name": "xmind-pro-2024",
+        "summary": "Xmind Pro 2024",
+        "source": "github",
+        "url": "https://github.com/a/xmind-pro-2024",
+        "text": "Xmind Pro 2024 for Windows 10/11. Mind mapping workspace with outlines and themes.",
+    }
+    rows = build([*CARDS, spam], fake_search, 60, exclude=set())
+    assert all(r["idea_id"] != "card_spam" for r in rows) and rows
+
+
+def test_split_drops_spam_ideas_and_reports_hand_checked_ones():
+    from common import drop_spam_rows
+
+    rows = [
+        {"idea_id": f"card_{i}", "idea": f"P{i}: x", "dimension": "risk", "evidence": [], "checked": i == 0}
+        | {"label": {"score": 3, "confidence": 0.5, "evidence_ids": [], "reason": ""}}
+        for i in range(20)
+    ]
+    spam = {"card_0": "cracked_app", "card_1": "setup_guide"}
+    kept, dropped = drop_spam_rows(rows, spam)
+    assert len(kept) == 18 and {r["idea_id"] for r in dropped} == set(spam)
+    assert [r["idea_id"] for r in dropped if r["checked"]] == ["card_0"]  # reported by the caller, never silent
+    train, val, test = split(rows, spam=spam)
+    assert not {"card_0", "card_1"} & {r["idea_id"] for r in train + val + test}
+    assert drop_spam_rows(rows, None) == (rows, [])  # no snapshot: nothing dropped (main() warns loudly)
+
+
+def test_human_checks_file_is_still_applied_and_untouched():
+    from common import CHECKS, read_jsonl, with_checks
+
+    before = CHECKS.read_bytes()
+    checks = read_jsonl(CHECKS)
+    drafts = [
+        {"idea_id": c["key"].split("|")[0], "dimension": c["key"].split("|")[1], "label": {"score": 1}} for c in checks
+    ]
+    assert all(r["checked"] for r in with_checks(drafts, checks))
+    assert CHECKS.read_bytes() == before
+
+
+def test_spam_is_recognised_from_idea_text_when_the_card_is_no_longer_in_the_snapshot():
+    from common import spam_by_idea
+
+    rows = [
+        {"idea_id": "card_a", "idea": "xmind-pro-2024: Xmind Pro 2024 for Windows 10/11. Mind mapping workspace."},
+        {"idea_id": "card_b", "idea": "coregold-saas-pass: 用 CoreGold 虚拟卡卡死所有扣费"},
+        {"idea_id": "card_c", "idea": "SmoothScroll: Free smooth-scrolling utility for Windows 10/11, zero telemetry."},
+        {"idea_id": "card_d", "idea": "Show HN: Cards: virtual card API for teams"},
+        {"idea_id": "card_e", "idea": "Product 3: does thing 3"},
+    ]
+    assert spam_by_idea(rows) == {"card_a": "cracked_app", "card_b": "virtual_card_ad"}
+    assert spam_by_idea(rows, {"card_e": "setup_guide"})["card_e"] == "setup_guide"  # snapshot lookup wins too
+
+
+def test_split_main_reports_a_hand_checked_spam_row_and_leaves_the_checks_file_alone(tmp_path, monkeypatch, capsys):
+    import json
+
+    import split as split_mod
+    from common import write_jsonl
+
+    checks = tmp_path / "human_checks.jsonl"
+    checks.write_text(
+        json.dumps(
+            {
+                "key": "card_spam|risk",
+                "label": {"score": None, "confidence": 0.0, "evidence_ids": [], "reason": "no evidence"},
+                "checked_by": "Human",
+            }
+        )
+        + "\n"
+    )
+    before = checks.read_bytes()
+    label = {"score": 2, "confidence": 0.5, "evidence_ids": [], "reason": "ok"}
+    drafts = [
+        {
+            "idea_id": "card_spam",
+            "idea": "xmind-pro-2024: Xmind Pro 2024 for Windows 10/11. Mind maps.",
+            "dimension": "risk",
+            "evidence": [],
+            "label": label,
+        }
+    ] + [
+        {"idea_id": f"card_{i}", "idea": f"P{i}: x", "dimension": "risk", "evidence": [], "label": label}
+        for i in range(10)
+    ]
+    write_jsonl(tmp_path / "data/raw/drafts.jsonl", drafts)
+    monkeypatch.setattr(split_mod, "HERE", tmp_path)
+    monkeypatch.setattr(split_mod, "CHECKS", checks)
+    monkeypatch.setattr(split_mod, "spam_ids", lambda: None)
+    split_mod.main()
+    out = capsys.readouterr().out
+    assert "DROPPED hand-checked spam row card_spam|risk (rule cracked_app)" in out
+    card = (tmp_path / "dataset_card.md").read_text()
+    assert "spam rows dropped before the split: 1 (of which hand-checked: 1)" in card
+    assert "card_spam|risk" in card and "card_spam" not in (tmp_path / "data/train.jsonl").read_text()
+    assert checks.read_bytes() == before
+
+
+def test_training_prompt_is_the_serving_prompt():
+    """The request captured from M9's API, sent to M10's /score, must give the model the same messages as training."""
+    import json
+
+    from common import to_chat
+    from fastapi.testclient import TestClient
+    from serving import REFERENCE_PROFILE, SCORER_OF, evidence_items, service
+
+    validators, scorer = service("validators", "main"), service("scorer", "main")
+    seen = {}
+
+    class Spy:
+        name = "spy"
+
+        async def generate(self, req, rubric_text):
+            seen[req.dimension] = service("scorer", "backends").build_messages(req, rubric_text)
+            return json.dumps({"score": 3, "confidence": 0.5, "evidence_ids": ["card_a#c0"], "reason": "r"}), {}
+
+    scorer.app.state.primary = Spy()
+    m10 = TestClient(scorer.app)
+
+    async def score_fn(req):
+        r = m10.post("/score", json=req.model_dump(mode="json"))
+        return service("scorer", "main").DimensionScore.model_validate(r.json())
+
+    validators.app.state.score_fn = score_fn
+    try:
+        for dim in DIMS:
+            row = {
+                "idea_id": "card_1",
+                "idea": "Invoice tool: reminders for freelancers",
+                "dimension": dim,
+                "evidence": [
+                    {"evidence_id": "card_a#c0", "quote": "I am tired of [unpaid] invoices", "source": "hackernews"},
+                    {"evidence_id": "card_b#c0", "quote": "Invoice reminders for freelancers", "source": "github"},
+                ],
+                "label": {"score": 2, "confidence": 0.5, "evidence_ids": ["card_a#c0", "unpaid"], "reason": "r"},
+            }
+            body = {
+                "idea": {"text": row["idea"]},
+                "evidence": [e.model_dump(mode="json") for e in evidence_items(row)],
+                "profile": REFERENCE_PROFILE,
+            }
+            r = TestClient(validators.app).post(f"/score/{SCORER_OF[dim]}", json=body)
+            assert r.status_code == 200
+            chat = to_chat(row)["messages"]
+            assert chat[:2] == seen[dim]
+            assert "FEATURES: {}" not in chat[1]["content"] and "I am tired of [unpaid]" in chat[1]["content"]
+            assert json.loads(chat[2]["content"])["evidence_ids"] == ["card_a#c0"]  # only ids that were shown
+    finally:
+        validators.app.state.score_fn = scorer.app.state.primary = None
+
+
+async def test_comparison_judges_the_raw_reply():
+    from compare_models import check_reply, metrics, run
+
+    good = '{"score": 4, "confidence": 0.8, "evidence_ids": ["e1"], "reason": "r"}'
+    assert check_reply(good, {"e1"}) == {"valid": True, "pred": 4.0, "ids_real": True}
+    assert check_reply(good, {"e2"}) == {"valid": True, "pred": None, "ids_real": False}  # invented id -> abstain
+    for bad in ('{"detail": "error"}', "[]", "oops", good.replace("4", "9"), good.replace('["e1"]', '"e1"')):
+        assert not check_reply(bad, {"e1"})["valid"]
+
+    class Down:
+        async def generate(self, req, rubric):
+            raise ConnectionError("down")
+
+    req = {"rubric": "risk@v1", "dimension": "risk", "idea": {"text": "x"}, "evidence": [], "features": {}}
+    rows = await run(Down(), [{"request": req, "idea_id": "c", "dimension": "risk", "human_score": 2}])
+    m = metrics(rows)
+    assert m["errors"] == 1 and m["valid_json"] is None and m["mae"] is None
+    base = {"latency_ms": 1, "cost": 0.0, "valid": True, "ids_real": True}
+    m = metrics(
+        [base | {"pred": 4.0, "human": 2.0}, base | {"pred": None, "human": None}, base | {"pred": 1.0, "human": None}]
+    )
+    assert m["mae"] == 2 and m["n_both_scored"] == 1 and m["abstain_agreement"] == 0.667
