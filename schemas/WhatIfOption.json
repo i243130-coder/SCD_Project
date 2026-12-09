@@ -1,5 +1,13 @@
 {
   "properties": {
+    "apply": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "default": {},
+      "title": "Apply",
+      "type": "object"
+    },
     "change": {
       "title": "Change",
       "type": "string"

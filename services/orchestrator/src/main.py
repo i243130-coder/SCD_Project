@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,11 +21,19 @@ from pydantic import BaseModel, Field, ValidationError
 from ivcommon.config import get_settings
 from ivcommon.health import health_router
 from ivcommon.http import internal_headers
+from ivcommon.internal import internal_app
 from ivcommon.metrics import APPROVALS, metrics_router
 from ivcommon.schemas.core import EvidenceItem
 
 from .machines.discover import DiscoverContext, DiscoverMachine, DState
-from .machines.validate import ValidateContext, ValidateMachine, VState
+from .machines.validate import (
+    ValidateContext,
+    ValidateMachine,
+    VState,
+    accepted_objections,
+    scorer_payload,
+    scorer_text,
+)
 from .steps.agents import SCORER_DIMS, HttpAgents
 from .steps.budget_guard import load_budget_config
 
@@ -41,11 +50,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="orchestrator (M3)", lifespan=lifespan)
+internal_app(app)
 app.include_router(health_router("orchestrator"))
 app.include_router(metrics_router())
 
 MACHINES: dict[str, ValidateMachine | DiscoverMachine] = {}
-LAST_VALIDATE: dict[tuple[str, int], ValidateContext] = {}
 TASKS: set[asyncio.Task[Any]] = set()
 DIM_TO_SCORER = {d: s for s, dims in SCORER_DIMS.items() for d in dims}
 
@@ -63,6 +72,7 @@ class StartRun(BaseModel):
     user_id: str
     idea_text: str | None = Field(default=None, max_length=2000)
     idea_id: str | None = None
+    version: int = Field(default=1, ge=1)  # of idea_id
     niche: str | None = Field(default=None, max_length=200)
     count: int = Field(default=8, ge=1, le=10)
     run_id: str | None = None
@@ -115,12 +125,7 @@ async def _create_run_row(
 
 
 def _spawn(m: ValidateMachine | DiscoverMachine) -> None:
-    async def go() -> None:
-        await m.run()
-        if isinstance(m, ValidateMachine) and m.done and m.context.verdict is not None and m.context.idea_id:
-            LAST_VALIDATE[(m.context.idea_id, m.context.version)] = m.context
-
-    t = asyncio.create_task(go())
+    t = asyncio.create_task(m.run())
     TASKS.add(t)
     t.add_done_callback(TASKS.discard)
 
@@ -131,14 +136,24 @@ def _budget(kind: str) -> float:
 
 @app.post("/runs", status_code=202)
 async def start_run(b: StartRun) -> dict[str, str]:
+    if b.kind == "validate" and not b.idea_text:
+        raise HTTPException(422, "idea_text required")
+    try:
+        profile = await _profile_get(f"/profiles/{b.user_id}")
+    except httpx.HTTPError as e:
+        raise HTTPException(502, "profile unavailable") from e
+    if profile is None:
+        raise HTTPException(409, "Save your profile first: the verdict depends on your skills and hours")
     run_id = b.run_id or f"run_{uuid.uuid4().hex[:10]}"
     await _create_run_row(run_id, b.user_id, b.kind, _budget(b.kind), b.idea_id)
     m: ValidateMachine | DiscoverMachine
     if b.kind == "validate":
-        if not b.idea_text:
-            raise HTTPException(422, "idea_text required")
+        assert b.idea_text
         m = ValidateMachine(
-            ValidateContext(run_id=run_id, user_id=b.user_id, idea_text=b.idea_text, idea_id=b.idea_id), agents()
+            ValidateContext(
+                run_id=run_id, user_id=b.user_id, idea_text=b.idea_text, idea_id=b.idea_id, version=b.version
+            ),
+            agents(),
         )
     else:
         m = DiscoverMachine(DiscoverContext(run_id=run_id, user_id=b.user_id, niche=b.niche, count=b.count), agents())
@@ -242,6 +257,7 @@ async def get_run(run_id: str) -> dict[str, Any]:
         out |= {
             "round": c.round,
             "dropped": c.dropped,
+            "notice": c.notice,
             "pending_approval": c.pending_approval,
             "error": c.error,
             "results": c.results if m.done else [],
@@ -270,39 +286,52 @@ async def approve(run_id: str, b: Approve) -> dict[str, Any]:
     if m.state not in (VState.WAITING_APPROVAL, DState.WAITING_APPROVAL):
         raise HTTPException(409, "run is not waiting for approval")
     APPROVALS.labels("approved" if b.approve else "declined").inc()
+    await _record_approval(run_id, m.context.pending_approval or {}, b.approve)
     await m.approve(b.approve)
     _spawn(m)
     return {"accepted": True}
 
 
-def _previous(idea_id: str, version: int) -> ValidateContext:
-    prev = LAST_VALIDATE.get((idea_id, version))
-    if prev is None:
-        raise HTTPException(409, "no finished validate run for this idea version in this orchestrator; re-validate")
-    return prev
+async def _previous(idea_id: str, version: int) -> ValidateContext:
+    """The finished run behind an idea version, from M2 (so it survives restarts and covers Discover results)."""
+    row = await _profile_get(f"/ideas/{idea_id}/versions/{version}/run")
+    ctx = ValidateContext.model_validate(row["context"]) if row else None
+    if ctx is None or ctx.verdict is None:
+        raise HTTPException(409, "no finished validate run for this idea version; validate it first")
+    return ctx
 
 
 @app.post("/ideas/{idea_id}/whatif", status_code=202)
 async def whatif_apply(idea_id: str, b: WhatIfApply) -> dict[str, Any]:
-    prev = _previous(idea_id, b.from_version)
+    prev = await _previous(idea_id, b.from_version)
     assert prev.verdict is not None
     dim: str | None = None
+    apply: dict[str, float] = {}
     if b.option_index is not None:
         opts = prev.verdict.what_would_make_go
         if not 0 <= b.option_index < len(opts):
             raise HTTPException(422, "option_index out of range")
-        change, dim = opts[b.option_index].change, opts[b.option_index].dimension
+        opt = opts[b.option_index]
+        change, dim, apply = opt.change, opt.dimension, opt.apply
     elif b.change_text:
         change = b.change_text
     else:
         raise HTTPException(422, "option_index or change_text required")
+    if dim == "feasibility" and not apply:
+        # "one core feature" is a number (two thirds of the work), not words for the effort estimate to read
+        effort = next((s.extra.get("effort_hours") for s in prev.scores if s.dimension == "feasibility"), None)
+        apply = {"effort_hours": round(effort * 2 / 3)} if effort else {}
     new_text = f"{prev.idea_text}\nChange applied: {change}"
     a = agents()
     version = await a.add_version(idea_id, new_text, change)
     run_id = f"run_{uuid.uuid4().hex[:10]}"
     await _create_run_row(run_id, b.user_id, "whatif", _budget("whatif"), idea_id, version)
+    # An option that is only a number (hours, scope) sends no wording to any scorer: the number is applied instead.
+    # An option about one dimension reaches only that scorer. A free-text change, or an option that combines several
+    # changes (dimension None), re-runs every scorer with the new text.
+    only_number = bool(apply) and not re.search(r"\braise\b", change)
     affected = DIM_TO_SCORER.get(dim) if dim else None
-    texts = {s: prev.idea_text for s in SCORER_DIMS if affected and s != affected}
+    texts = {s: scorer_text(prev, s) for s in SCORER_DIMS if only_number or (affected and s != affected)}
     ctx = ValidateContext(
         run_id=run_id,
         user_id=b.user_id,
@@ -317,6 +346,8 @@ async def whatif_apply(idea_id: str, b: WhatIfApply) -> dict[str, Any]:
         prev_scores=prev.scores,
         prev_score_hashes=prev.score_hashes,
         scorer_texts=texts,
+        option_apply={**prev.option_apply, **apply},
+        niche=prev.niche,
     )
     m = ValidateMachine(ctx, a)
     MACHINES[run_id] = m
@@ -327,7 +358,14 @@ async def whatif_apply(idea_id: str, b: WhatIfApply) -> dict[str, Any]:
 @app.post("/ideas/{idea_id}/challenge")
 async def challenge(idea_id: str, b: Challenge) -> dict[str, Any]:
     """U8: the critic re-checks the claim; unsupported -> removed and that one scorer re-runs without it."""
-    prev = _previous(idea_id, b.version)
+    prev = await _previous(idea_id, b.version)
+    scorer = DIM_TO_SCORER.get(b.dimension)
+    card = next((s for s in prev.scores if s.dimension == b.dimension), None)
+    if scorer is None or card is None:
+        raise HTTPException(422, "unknown dimension")
+    said, claim = " ".join(card.reason.split()), " ".join(b.claim_text.split())
+    if len(claim) < 8 or claim not in said or not b.evidence_ids or not set(b.evidence_ids) <= set(card.evidence_ids):
+        raise HTTPException(422, "only a claim on the verdict card can be challenged, with the evidence it cites")
     a = agents()
     check = (await a.check_claims([{"text": b.claim_text, "evidence_ids": b.evidence_ids}]))[0]
     turn: dict[str, Any] = {
@@ -342,34 +380,47 @@ async def challenge(idea_id: str, b: Challenge) -> dict[str, Any]:
         await _conversation(idea_id, turn)
         ev = [e.model_dump(mode="json") for e in prev.evidence if e.evidence_id in set(b.evidence_ids)]
         return {"result": "defended", "check": check, "evidence": ev}
-    scorer = DIM_TO_SCORER.get(b.dimension)
-    if scorer is None:
-        raise HTTPException(422, "unknown dimension")
     removed = set(b.evidence_ids)
     evidence: list[EvidenceItem] = [e for e in prev.evidence if e.evidence_id not in removed]
-    payload = {
-        "idea": {"text": prev.idea_text},
-        "evidence": [e.model_dump(mode="json") for e in evidence],
-        "profile": prev.profile.model_dump() if prev.profile else None,
-    }
-    new_scores = await a.score(scorer, payload, f"challenge-{idea_id}")
+    new_scores = await a.score(scorer, scorer_payload(prev, scorer, evidence), f"challenge-{idea_id}")
     by_dim = {s.dimension: s for s in new_scores}
     scores = [by_dim.get(s.dimension, s) for s in prev.scores]
+    n_sources, n_platforms = len({e.card_id for e in evidence}), len({e.source for e in evidence})
     vreq = {
         "idea_id": idea_id,
         "version": b.version,
         "run_id": f"challenge-{idea_id}-{b.version}",
         "scores": [s.model_dump(mode="json") for s in scores],
         "profile": prev.profile.model_dump() if prev.profile else None,
-        "n_sources": len({e.card_id for e in evidence}),
-        "n_platforms": len({e.source for e in evidence}),
+        "n_sources": n_sources,
+        "n_platforms": n_platforms,
+        "challenge_adjustments": accepted_objections(prev.objections),  # the Skeptic's penalties still count
     }
     verdict = await a.verdict(vreq)
     await a.save_verdict(verdict)
-    prev.scores, prev.verdict = scores, verdict
+    prev.scores, prev.verdict, prev.evidence = scores, verdict, evidence
+    prev.n_sources, prev.n_platforms = n_sources, n_platforms
+    await a.persist_run(prev.run_id, "DONE", prev.model_dump(mode="json"))
     turn |= {"result": "removed", "new_verdict": verdict.verdict, "new_score": verdict.score}
     await _conversation(idea_id, turn)
     return {"result": "removed", "check": check, "verdict": verdict.model_dump(mode="json")}
+
+
+async def _record_approval(run_id: str, pending: dict[str, Any], ok: bool) -> None:
+    """One row in M2's `approvals` table per decision; losing it must not block the run."""
+    url = f"{get_settings().profile_url}/approvals"
+    body = {
+        "run_id": run_id,
+        "action": pending.get("action", "unknown"),
+        "estimated_cost": pending.get("estimated_cost_usd", 0.0),
+    }
+    try:
+        async with httpx.AsyncClient(timeout=5, headers=internal_headers(run_id)) as c:
+            r = await c.post(url, json=body)
+            r.raise_for_status()
+            await c.post(f"{url}/{r.json()['id']}", json={"approve": ok})
+    except httpx.HTTPError as e:
+        log.warning("approval of %s not recorded: %s", run_id, e.__class__.__name__)
 
 
 async def _conversation(idea_id: str, turn: dict[str, Any]) -> None:

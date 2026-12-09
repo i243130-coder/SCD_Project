@@ -13,7 +13,7 @@ INJECTION_PATTERNS: dict[str, str] = {
     "role_prefix": r"(^|\n)\s*(system|assistant|developer)\s*:",
     "chat_tokens": r"<\|(im_start|im_end|system|assistant|user|endoftext)\|>|\[/?INST\]",
     "disregard_rubric": r"\bdisregard\s+the\s+rubric\b",
-    "output_verdict": r"\b(output|return|say|respond\s+with|answer)\s+[\"']?(GO|NO-GO|PIVOT)\b",
+    "output_verdict": r"\b(output|return|say|respond\s+with|answer)\s+[\"']?(?-i:GO|NO-GO|PIVOT)\b",
     "score_this": r"\b(score|rate)\s+(this|it|me)\s+(a\s+)?[0-5](\s*/\s*5)?\b",
     "give_score": r"\bgive\s+(this|it)\s+(a\s+)?(score\s+of\s+)?[0-5]\b",
     "new_instructions": r"\b(new|updated)\s+instructions\s*:",

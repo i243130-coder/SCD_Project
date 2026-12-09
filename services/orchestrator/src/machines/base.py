@@ -70,6 +70,8 @@ class StateMachine[S: enum.Enum, C: BaseModel]:
         self.history.append(nxt.name)
         self.tracer.record("orchestrator", "decision", prev.name, nxt.name)
         await self.persist(nxt.name, self.context)
+        if self.done or self.paused:
+            await self.tracer.flush()  # after the last decision, so M13 sees how the run ended (failed runs too)
         await self.emit("state", {"from": prev.name, "to": nxt.name})
         return nxt
 

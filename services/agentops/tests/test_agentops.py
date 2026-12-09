@@ -29,7 +29,11 @@ def test_trace_roundtrip_tree(tmp_path):
     ).json() == {"stored": 3}
     body = c.get("/runs/run_1/trace").json()
     assert (
-        body["summary"]["n_steps"] == 3 and body["summary"]["cost_usd"] == 0.01 and body["summary"]["cache_hits"] == 1
+        body["summary"]["n_steps"] == 3
+        and body["summary"]["cost_usd"] == 0.01
+        and body["summary"]["cache_hits"] == 1
+        and body["summary"]["tokens_in"] == 0
+        and body["summary"]["cost_estimated_usd"] == 0
     )
     assert len(body["tree"]) == 2 and body["tree"][0]["children"][0]["step_id"] == 2
     assert c.get("/runs/missing/trace").status_code == 404
@@ -78,3 +82,9 @@ def test_trace_is_stored_even_when_profile_is_down(tmp_path, monkeypatch):
         assert TestClient(main.app).post("/trace", json=[rec(1)]).json() == {"stored": 1}
     assert len(main.app.state.store.read("run_1")) == 1
     main.get_settings.cache_clear()
+
+
+def test_no_verdicts_on_one_side_is_not_drift():
+    r = report({}, {}, [], ["GO", "NO-GO"])
+    assert r["flagged"] is False and r["verdict_distribution"]["tvd"] is None
+    assert r["verdict_distribution"]["n_after"] == 2

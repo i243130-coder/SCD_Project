@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from ivcommon.health import health_router
+from ivcommon.internal import internal_app
 from ivcommon.metrics import metrics_router
 
 from . import db
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="profile (M2)", lifespan=lifespan)
+internal_app(app)
 
 
 async def _db_ok() -> bool:

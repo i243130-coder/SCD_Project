@@ -9,6 +9,11 @@
       "title": "Cache Hit",
       "type": "boolean"
     },
+    "cost_estimated_usd": {
+      "default": 0.0,
+      "title": "Cost Estimated Usd",
+      "type": "number"
+    },
     "cost_usd": {
       "default": 0.0,
       "title": "Cost Usd",

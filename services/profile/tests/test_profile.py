@@ -97,6 +97,7 @@ def test_cache_key_changes_with_profile_and_rubric_versions():
     base = dict(
         idea_text="An app",
         profile_version=1,
+        profile={"goal": "portfolio"},
         profile_weights_version="w1",
         rubric_set_version="r1",
         engine_version="m11@v1",
@@ -105,6 +106,7 @@ def test_cache_key_changes_with_profile_and_rubric_versions():
     k = cache_key("verdict", **base)
     assert cache_key("verdict", **base | {"idea_text": "  an   APP "}) == k  # normalised text
     assert cache_key("verdict", **base | {"profile_version": 2}) != k
+    assert cache_key("verdict", **base | {"profile": {"goal": "startup"}}) != k  # two users, both at version 1
     assert cache_key("verdict", **base | {"rubric_set_version": "r2"}) != k
     assert cache_key("verdict", **base | {"engine_version": "m11@v2"}) != k
     with pytest.raises(ValueError):

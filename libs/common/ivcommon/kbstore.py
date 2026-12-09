@@ -179,7 +179,9 @@ def bootstrap(engine: Engine) -> None:
             conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": BOOTSTRAP_LOCK})
             conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
         metadata.create_all(conn, checkfirst=True)
-        if pg:
+        # ALTER TABLE takes an exclusive lock even when there is nothing to add, and a KB restart then deadlocked with
+        # running searches. cards_niche is the last statement, so its presence means all of them were committed.
+        if pg and conn.execute(text("SELECT to_regclass('kb.cards_niche')")).scalar_one() is None:
             for stmt in PG_ONLY_DDL:
                 conn.execute(text(stmt))
 
@@ -331,13 +333,14 @@ class KbWriter:
             rows = conn.execute(select(cards.c.id, cards.c.content_hash).where(cards.c.id.in_(ids))).all()
         return {r[0]: r[1] for r in rows}
 
-    def upsert_cards(self, all_cards: Iterable[dict[str, Any]]) -> dict[str, int]:
+    def upsert_cards(self, all_cards: Iterable[dict[str, Any]], force: bool = False) -> dict[str, int]:
+        """`force` rewrites unchanged cards too (needed when the embedder changes)."""
         counts = {"cards_written": 0, "cards_unchanged": 0, "chunks_written": 0, "chunks_deleted": 0}
         items = list(all_cards)
         for i in range(0, len(items), self.batch):
             part = items[i : i + self.batch]
             have = self._existing_hashes([c["id"] for c in part])
-            changed = [c for c in part if have.get(c["id"]) != (c.get("content_hash") or "")]
+            changed = [c for c in part if force or have.get(c["id"]) != (c.get("content_hash") or "")]
             counts["cards_unchanged"] += len(part) - len(changed)
             if changed:
                 w, d = self._write(changed)
@@ -345,6 +348,30 @@ class KbWriter:
                 counts["chunks_written"] += w
                 counts["chunks_deleted"] += d
         return counts
+
+    def delete_missing(self, keep: set[str]) -> int:
+        """Remove cards that are no longer in the snapshot (e.g. found to be spam later), with chunks and vectors."""
+        with self.engine.begin() as conn:
+            gone = sorted(set(conn.execute(select(cards.c.id)).scalars()) - keep)
+            for i in range(0, len(gone), self.batch):
+                part = gone[i : i + self.batch]
+                ids = list(conn.execute(select(chunks.c.chunk_id).where(chunks.c.card_id.in_(part))).scalars())
+                for t, col in ((chunks, chunks.c.card_id), (card_sources, card_sources.c.card_id), (cards, cards.c.id)):
+                    conn.execute(delete(t).where(col.in_(part)))
+                if self.vectors is not None:
+                    self.vectors.delete(ids)
+        return len(gone)
+
+    def last_run(self) -> dict[str, Any] | None:
+        q = (
+            select(ingestion_runs)
+            .where(ingestion_runs.c.status == "done")
+            .order_by(ingestion_runs.c.finished_at.desc())
+            .limit(1)
+        )
+        with self.engine.connect() as conn:
+            row = conn.execute(q).mappings().first()
+        return None if row is None else dict(row)
 
     def _write(self, part: list[dict[str, Any]]) -> tuple[int, int]:
         now = datetime.now(UTC)
@@ -384,9 +411,11 @@ class KbWriter:
                 ),
                 cdata,
             )
-        if self.vectors is not None:
-            self.vectors.delete(stale)
-            self.vectors.upsert(flat, self.emb.embed([r["text"] for r in flat]))
+            # Inside the transaction: if Qdrant fails, Postgres rolls back and the next run retries these cards.
+            # (After the commit, their unchanged content_hash would hide the missing vectors forever.)
+            if self.vectors is not None:
+                self.vectors.delete(stale)
+                self.vectors.upsert(flat, self.emb.embed([r["text"] for r in flat]))
         return len(flat), len(stale)
 
     def record_run(self, row: dict[str, Any]) -> None:

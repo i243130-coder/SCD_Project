@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     profile_url: str = "http://profile:8000"
     orchestrator_url: str = "http://orchestrator:8000"
     tools_url: str = "http://tools:8000"
+    scouts_url: str = "http://scouts:8000"
     kb_url: str = "http://kb:8000"
     analyst_url: str = "http://analyst:8000"
     ideation_url: str = "http://ideation:8000"

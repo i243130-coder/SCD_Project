@@ -1,4 +1,8 @@
-"""Value-of-information for clarifying questions (U5): ask only questions that change the verdict."""
+"""Value-of-information for clarifying questions (U5): ask only questions whose answer changes the verdict.
+
+For each open question the idea's effort is estimated twice, with a small and with a large answer added to its text
+(the same estimate the feasibility scorer makes later). The engine then decides both; a question is asked only if the
+two verdicts differ. The other scores are neutral, because no evidence has been collected yet."""
 
 from __future__ import annotations
 
@@ -9,41 +13,33 @@ from ivcommon.schemas.core import DIMENSIONS, StudentProfile
 
 QUESTIONS = {
     "scope": "How big is the first version? (e.g. 'one core feature, web only' vs 'full platform')",
-    "customer": "Who exactly is the first customer? (a narrow segment, or everyone?)",
     "platform": "Web, mobile, or both?",
     "core_features": "What are the 2-3 core features of the first version?",
 }
-
-# optimistic vs pessimistic assumptions for each missing field
-ASSUMPTIONS: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
-    "scope": ({"effort_hours": 80}, {"effort_hours": 400}),
-    "core_features": ({"effort_hours": 100}, {"effort_hours": 300}),
-    "platform": ({"effort_hours": 120}, {"effort_hours": 260}),
-    "customer": ({"competition": 3.5, "differentiation": 3.5}, {"competition": 2.0, "differentiation": 2.0}),
+# a small and a large answer to each question
+ANSWERS = {
+    "scope": ("one core feature", "full platform"),
+    "platform": ("web only", "web and mobile app"),
+    "core_features": ("a single form", "login, payments, live chat and AI recommendations"),
 }
-
 PRIOR_SCORE = 3.4
 PRIOR_CONF = 0.7
 
 
-def prior_request(profile: StudentProfile, assumption: dict[str, Any]) -> dict[str, Any]:
-    scores = []
-    for d in DIMENSIONS:
-        extra: dict[str, Any] = {}
-        if d == "feasibility":
-            extra["effort_hours"] = assumption.get("effort_hours", 120)
-        scores.append(
-            {
-                "dimension": d,
-                "score": assumption.get(d, PRIOR_SCORE),
-                "confidence": PRIOR_CONF,
-                "evidence_ids": ["prior#c0"],
-                "reason": "prior for value-of-information",
-                "rubric_version": f"{d}@v1",
-                "model": "rule",
-                "extra": extra,
-            }
-        )
+def prior_request(profile: StudentProfile, effort_hours: float) -> dict[str, Any]:
+    scores = [
+        {
+            "dimension": d,
+            "score": PRIOR_SCORE,
+            "confidence": PRIOR_CONF,
+            "evidence_ids": ["prior#c0"],
+            "reason": "prior for value-of-information",
+            "rubric_version": f"{d}@v1",
+            "model": "rule",
+            "extra": {"effort_hours": effort_hours} if d == "feasibility" else {},
+        }
+        for d in DIMENSIONS
+    ]
     return {
         "scores": scores,
         "profile": profile.model_dump(),
@@ -54,24 +50,25 @@ def prior_request(profile: StudentProfile, assumption: dict[str, Any]) -> dict[s
 
 
 async def questions_that_matter(
-    fields: dict[str, Any], profile: StudentProfile, whatif: Callable[[dict[str, Any]], Awaitable[Any]], max_q: int = 3
+    idea_text: str,
+    fields: dict[str, Any],
+    profile: StudentProfile,
+    estimate: Callable[[str], Awaitable[float | None]],
+    whatif: Callable[[dict[str, Any]], Awaitable[Any]],
 ) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
-    for field_name in ("scope", "customer", "platform", "core_features"):
-        if fields.get(field_name):
+    for name, (small_answer, large_answer) in ANSWERS.items():
+        if fields.get(name):
             continue
-        opt, pes = ASSUMPTIONS[field_name]
-        v_opt = await whatif(prior_request(profile, opt))
-        v_pes = await whatif(prior_request(profile, pes))
-        if v_opt.verdict != v_pes.verdict:
-            out.append(
-                {
-                    "id": f"q_{field_name}",
-                    "field": field_name,
-                    "question": QUESTIONS[field_name],
-                    "why": f"answer changes the verdict ({v_opt.verdict} vs {v_pes.verdict})",
-                }
+        small = await estimate(f"{idea_text}\n{name}: {small_answer}")
+        large = await estimate(f"{idea_text}\n{name}: {large_answer}")
+        if small is None or large is None or small == large:
+            continue
+        a = await whatif(prior_request(profile, small))
+        b = await whatif(prior_request(profile, large))
+        if a.verdict != b.verdict:
+            why = (
+                f"it decides between about {small:g} and {large:g} hours of work; you have {profile.available_hours:g}"
             )
-        if len(out) >= max_q:
-            break
+            out.append({"id": f"q_{name}", "field": name, "question": QUESTIONS[name], "why": why})
     return out

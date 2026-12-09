@@ -102,6 +102,15 @@ class RunRepo:
         await self.s.commit()
         return r
 
+    async def finished_for(self, idea_id: str, version: int) -> Run | None:
+        q = (
+            select(Run)
+            .where(Run.idea_id == idea_id, Run.version == version, Run.state == "DONE")
+            .order_by(Run.created_at.desc())
+            .limit(1)
+        )
+        return (await self.s.execute(q)).scalars().first()
+
     async def unfinished(self, since: datetime, limit: int = 200) -> list[Run]:
         q = (
             select(Run)

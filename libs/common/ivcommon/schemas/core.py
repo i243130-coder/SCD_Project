@@ -87,6 +87,8 @@ class WhatIfOption(BaseModel):
     new_score: float
     new_verdict: VerdictLabel
     new_stability: Stability
+    # what applying the option sets besides the wording: {"hours_per_week": x} or {"effort_hours": x}
+    apply: dict[str, float] = {}
 
 
 class Flip(BaseModel):
@@ -127,7 +129,8 @@ class TraceRecord(BaseModel):
     output: str
     tokens_in: int = 0
     tokens_out: int = 0
-    cost_usd: float = 0.0
+    cost_usd: float = 0.0  # measured LLM cost
+    cost_estimated_usd: float = 0.0  # booked to the budget because nothing was measured
     latency_ms: int = 0
     retries: int = 0
     model: str | None = None
