@@ -1,0 +1,2 @@
+# False positive: a public GitHub repository name in the spam-audit evidence, read as a generic API key.
+56542201fbc50ee4a7f6753c7c836ca348551957:docs/report/evidence/2026-12-08-spam-audit.txt:generic-api-key:9
