@@ -1,0 +1,17 @@
+# Local-demo monitoring: one Prometheus + one Grafana in namespace "monitoring".
+# The dashboard JSON lives only in ../base/grafana, so this must be built with the load restrictor off:
+#   kubectl kustomize --load-restrictor=LoadRestrictionsNone k8s/monitoring | kubectl apply -f -
+# (scripts/monitoring_up.sh does exactly that). The grafana-admin Secret is created by that script, not stored here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - namespace.yaml
+  - prometheus.yaml
+  - grafana.yaml
+configMapGenerator:
+  - name: grafana-dashboards
+    files:
+      - dashboard.json=../base/grafana/dashboard.json
+generatorOptions:
+  disableNameSuffixHash: true
