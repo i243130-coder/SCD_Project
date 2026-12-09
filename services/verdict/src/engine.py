@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
+from itertools import combinations, product
 from typing import Any
 
 from ivcommon.schemas.core import (
@@ -309,87 +310,146 @@ def _evaluate(inp: Inputs, cfg: VerdictConfig) -> tuple[Core, str]:
     return c, stability_of(sensitivity(inp, c, cfg))
 
 
-def what_would_make_go(inp: Inputs, base: Core, cfg: VerdictConfig) -> list[WhatIfOption]:
-    if base.label == "GO":
-        return []
+Raise = tuple[tuple[str, float], ...]  # (dimension, points added)
+
+
+def _steps(cur: float, step: float) -> list[float]:
+    """step, 2*step, ... and the rest up to a score of 5."""
+    out, k = [], 1
+    while _r(k * step) < _r(5 - cur):
+        out.append(k * step)
+        k += 1
+    return [*out, 5 - cur] if _r(cur) < 5 else []
+
+
+def _raised(inp: Inputs, raises: Raise) -> Inputs:
+    for d, delta in raises:
+        inp = inp.with_score(d, float(inp.score[d] or 0.0) + delta)
+    return inp
+
+
+def _raises(inp: Inputs, cfg: VerdictConfig, need_stable: bool = False) -> list[tuple[Raise, Core, str]]:
+    """Smallest score increases that give GO: one dimension; if no single one can, two together; then three."""
     wc = cfg.whatif
-    cands: list[tuple[bool, float, float, WhatIfOption]] = []
+    start = {d: float(inp.score[d] or 0.0) for d in DIMENSIONS}
+    steps = {d: _steps(start[d], wc.step) for d in DIMENSIONS}
+    missing = cfg.thresholds["T_go"] - weighted_score(inp.score, inp.weights)
+    low = {d for d in cfg.floor_dimensions if _r(start[d]) < cfg.thresholds["floor"]}
 
-    # dimension changes (only meaningful once gates are not blocking)
-    for d in DIMENSIONS:
-        cur = inp.score[d]
-        if cur is None or cur >= 5:
+    def gain(raises: Raise) -> float:
+        return sum(inp.weights[d] * x for d, x in raises) / 5
+
+    for n in range(1, wc.max_changes + 1):
+        found: list[tuple[Raise, Core, str]] = []
+        for dims in combinations(DIMENSIONS, n):
+            if not low <= set(dims):
+                continue  # a score below the floor would remain
+            # per total increase only the split that adds most to the score
+            best: dict[float, list[Raise]] = {}
+            for deltas in product(*(steps[d] for d in dims)):
+                raises = tuple(zip(dims, deltas, strict=True))
+                if _r(gain(raises)) >= _r(missing):
+                    best.setdefault(_r(sum(deltas)), []).append(raises)
+            seen_go = False
+            for total in sorted(best):
+                options = sorted(best[total], key=lambda x: (-_r(gain(x)), x))
+                new = next((x for x in options if core_decide(_raised(inp, x), cfg).label == "GO"), None)
+                if new is None:
+                    continue
+                r, stab = _evaluate(_raised(inp, new), cfg)
+                if stab == "STABLE" or not (seen_go or need_stable):
+                    found.append((new, r, stab))
+                seen_go = True
+                # the smallest GO is always kept; with prefer_stable we keep looking for the smallest STABLE GO
+                if stab == "STABLE" or not (wc.prefer_stable or need_stable):
+                    break
+        if found:
+            return found
+    return []
+
+
+def _raise_text(inp: Inputs, raises: Raise) -> str:
+    return " and ".join(f"raise {d} by {_fmt(x)} (to {_fmt(float(inp.score[d] or 0.0) + x)})" for d, x in raises)
+
+
+def _option(raises: Raise, r: Core, stab: str, text: str, apply: dict[str, float] | None = None) -> WhatIfOption:
+    # one affected dimension -> only its scorer re-runs; several -> all of them
+    dim = (raises[0][0] if len(raises) == 1 else None) if not apply else (None if raises else "feasibility")
+    return WhatIfOption(
+        change=text,
+        dimension=dim,  # type: ignore[arg-type]
+        delta=sum(x for _, x in raises),
+        new_score=r.score or 0.0,
+        new_verdict=r.label,  # type: ignore[arg-type]
+        new_stability=stab,  # type: ignore[arg-type]
+        apply=apply or {},
+    )
+
+
+def _hours_options(inp: Inputs, cfg: VerdictConfig) -> list[WhatIfOption]:
+    """Close the hours gap with exact, realistic numbers. If that alone is not GO, say what else is needed."""
+    wc = cfg.whatif
+    assert inp.effort_hours is not None
+    gap = inp.effort_hours - inp.available_hours
+    more = math.ceil(gap / (inp.weeks_available * inp.team_size) * 10) / 10
+    hours = inp.hours_per_week + more
+    fixes: list[tuple[str, Inputs, dict[str, float]]] = []
+    if _r(hours) <= wc.max_hours_per_week:
+        text = f"add {_fmt(more)} hours/week (to {_fmt(hours)})"
+        fixes.append((text, replace(inp, hours_per_week=hours), {"hours_per_week": hours}))
+    if inp.available_hours >= max(wc.min_effort_hours, wc.min_scope_share * inp.effort_hours):
+        text = f"reduce scope by {_fmt(gap)} hours (to {_fmt(inp.available_hours)}h)"
+        fixes.append((text, replace(inp, effort_hours=inp.available_hours), {"effort_hours": inp.available_hours}))
+    out = []
+    for text, new, apply in fixes:
+        r, stab = _evaluate(new, cfg)
+        if r.label == "GO":
+            out.append(_option((), r, stab, text, apply))
             continue
-        steps = []
-        k = 1
-        while _r(k * wc.step) < _r(5 - cur):
-            steps.append(k * wc.step)
-            k += 1
-        steps.append(5 - cur)
-        found_go = False
-        for delta in steps:
-            r, stab = _evaluate(inp.with_score(d, cur + delta), cfg)
-            if r.label != "GO":
-                continue
-            if not found_go or stab == "STABLE":
-                opt = WhatIfOption(
-                    change=f"raise {d} by {_fmt(delta)} (to {_fmt(cur + delta)})",
-                    dimension=d,  # type: ignore[arg-type]
-                    delta=delta,
-                    new_score=r.score or 0.0,
-                    new_verdict="GO",
-                    new_stability=stab,
-                )  # type: ignore[arg-type]
-                cands.append((stab == "STABLE", delta, r.score or 0.0, opt))
-            found_go = True
-            # the smallest GO is always kept; with prefer_stable we keep looking for the smallest STABLE GO
-            if stab == "STABLE" or not wc.prefer_stable:
-                break
+        extra = sorted(_raises(new, cfg), key=lambda x: (_r(sum(d for _, d in x[0])), x[0]))[:2]
+        out += [_option(x, r2, st, f"{text} and {_raise_text(new, x)}", apply) for x, r2, st in extra]
+    return out
 
-    # gate fixes with exact numbers
-    if base.failed_gate == "feasibility" and inp.effort_hours is not None:
-        gap = inp.effort_hours - inp.available_hours
-        per_week = math.ceil(gap / (inp.weeks_available * inp.team_size) * 10) / 10
-        fixes = [
-            (
-                f"add {_fmt(per_week)} hours/week (to {_fmt(inp.hours_per_week + per_week)})",
-                replace(inp, hours_per_week=inp.hours_per_week + per_week),
-            ),
-            (
-                f"reduce scope by {_fmt(gap)} hours (to {_fmt(inp.available_hours)}h)",
-                replace(inp, effort_hours=inp.available_hours),
-            ),
-        ]
-        for text, new_inp in fixes:
-            r, stab = _evaluate(new_inp, cfg)
-            opt = WhatIfOption(
-                change=text,
-                dimension="feasibility",
-                delta=0,
-                new_score=r.score or 0.0,
-                new_verdict=r.label,
-                new_stability=stab,
-            )  # type: ignore[arg-type]
-            cands.append((stab == "STABLE", 0.0, r.score or 0.0, opt))
-    if base.failed_gate == "duplicate":
-        target = cfg.duplicate_gate.min_differentiation_to_override
-        cur = inp.score["differentiation"] or 0.0
-        r, stab = _evaluate(inp.with_score("differentiation", max(cur, target)), cfg)
-        opt = WhatIfOption(
-            change=f"raise differentiation to {_fmt(target)}",
-            dimension="differentiation",
-            delta=max(0.0, target - cur),
-            new_score=r.score or 0.0,
-            new_verdict=r.label,  # type: ignore[arg-type]
-            new_stability=stab,
-        )  # type: ignore[arg-type]
-        cands.append((stab == "STABLE", max(0.0, target - cur), r.score or 0.0, opt))
 
-    def key(c: tuple[bool, float, float, WhatIfOption]) -> tuple[Any, ...]:
-        stable, delta, score, opt = c
-        return ((not stable) if wc.prefer_stable else False, _r(delta), -score, opt.change)
+def _safer_go(inp: Inputs, base: Core, cfg: VerdictConfig) -> list[WhatIfOption]:
+    """A GO that is BORDERLINE: the smallest changes that make it STABLE, and Section 5.4 step 3 (raise the weakest
+    dimension by one point, when GO then survives every weight change)."""
+    out = [_option(x, r, st, _raise_text(inp, x)) for x, r, st in _raises(inp, cfg, need_stable=True)]
+    out = sorted(out, key=lambda o: _rank(o, cfg))[: cfg.whatif.max_options]
+    delta, weak = cfg.sensitivity.score_change, base.weakest
+    if weak is None or float(inp.score[weak] or 0.0) + delta > 5:
+        return out
+    step: Raise = ((weak, delta),)
+    new, text = _raised(inp, step), _raise_text(inp, step)
+    r, stab = _evaluate(new, cfg)
+    weights = [x for x in sensitivity(new, r, cfg)["all_runs"] if x["perturbation"].startswith("weight")]
+    if any(x["verdict"] != "GO" for x in weights) or any(o.change == text for o in out):
+        return out
+    return [*out[: cfg.whatif.max_options - 1], _option(step, r, stab, text)]
 
-    return [c[3] for c in sorted(cands, key=key)[: wc.max_options]]
+
+def _rank(o: WhatIfOption, cfg: VerdictConfig) -> tuple[Any, ...]:
+    return (cfg.whatif.prefer_stable and o.new_stability != "STABLE", _r(o.delta), -o.new_score, o.change)
+
+
+def what_would_make_go(inp: Inputs, base: Core, cfg: VerdictConfig) -> list[WhatIfOption]:
+    """The smallest changes whose result is GO; nothing is offered that would end in another verdict."""
+    if base.label == "INSUFFICIENT_EVIDENCE" or base.failed_gate == "risk" or None in inp.score.values():
+        return []  # needs evidence or another idea, not a better score
+    if base.label == "GO":
+        return _safer_go(inp, base, cfg) if _evaluate(inp, cfg)[1] == "BORDERLINE" else []
+    if base.failed_gate == "feasibility":
+        out = _hours_options(inp, cfg)
+    else:
+        out = [_option(x, r, st, _raise_text(inp, x)) for x, r, st in _raises(inp, cfg)]
+        target, cur = cfg.duplicate_gate.min_differentiation_to_override, float(inp.score["differentiation"] or 0.0)
+        if base.failed_gate == "duplicate":
+            exact: Raise = (("differentiation", target - cur),)
+            r, stab = _evaluate(_raised(inp, exact), cfg)
+            if r.label == "GO":
+                out = [o for o in out if _r(o.delta) != _r(target - cur)]
+                out.append(_option(exact, r, stab, f"raise differentiation to {_fmt(target)}"))
+    return sorted(out, key=lambda o: _rank(o, cfg))[: cfg.whatif.max_options]
 
 
 # --------------------------------------------------------------------------- public API

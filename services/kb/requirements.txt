@@ -10,4 +10,4 @@ redis==8.2.0
 SQLAlchemy==2.1.9
 psycopg[binary]==3.2.3
 qdrant-client==1.12.2
-# optional: fastembed==0.4.2 (EMBEDDER=fastembed / RERANKER=crossencoder)
+# optional: fastembed==0.9.1 (EMBEDDER=fastembed / RERANKER=crossencoder), also `pip install ./libs/common[embeddings]`

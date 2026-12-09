@@ -73,6 +73,7 @@ class Index(Protocol):
     def all_cards(self) -> Iterable[dict[str, Any]]: ...
     def n_cards(self) -> int: ...
     def n_chunks(self) -> int: ...
+    def doc_share(self, words: list[str]) -> dict[str, float]: ...  # word -> share of chunks that contain it
 
 
 def make_chunks(c: dict[str, Any]) -> list[Chunk]:
@@ -91,6 +92,16 @@ def make_chunks(c: dict[str, Any]) -> list[Chunk]:
         )
         for cid, text in card_chunks(c)
     ]
+
+
+def stem(w: str) -> str:
+    """Tiny suffix stripper (invoices/invoicing -> invoic). Only used to compare words, never shown."""
+    if w.endswith("ies") and len(w) > 5:
+        return w[:-3] + "y"
+    for s in ("ings", "ing", "ers", "er", "ed", "es", "s", "e"):
+        if w.endswith(s) and len(w) - len(s) >= 4:
+            return w[: -len(s)]
+    return w
 
 
 def cosine(a: list[float], b: list[float]) -> float:
@@ -116,6 +127,7 @@ class MemoryIndex:
         self.chunks: list[Chunk] = []
         self.vecs: list[list[float]] = []
         self.df: Counter[str] = Counter()
+        self.df_stem: Counter[str] = Counter()
         self.avgdl = 0.0
         self.k1, self.b = k1, b
         self.cards: dict[str, dict[str, Any]] = {}
@@ -129,6 +141,7 @@ class MemoryIndex:
         self.chunks += new
         for ch in new:
             self.df.update(set(ch.toks))
+            self.df_stem.update({stem(t) for t in ch.toks})
         self.avgdl = sum(len(ch.toks) for ch in self.chunks) / max(1, len(self.chunks))
 
     def _ok(self, ch: Chunk, f: dict[str, Any]) -> bool:
@@ -177,6 +190,9 @@ class MemoryIndex:
 
     def n_chunks(self) -> int:
         return len(self.chunks)
+
+    def doc_share(self, words: list[str]) -> dict[str, float]:
+        return {w: self.df_stem[stem(w)] / max(1, len(self.chunks)) for w in words}
 
 
 def load_snapshot(path: str | Path) -> list[dict[str, Any]]:

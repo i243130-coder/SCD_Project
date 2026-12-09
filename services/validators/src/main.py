@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from ivcommon.config import get_settings
 from ivcommon.health import health_router
+from ivcommon.internal import internal_app
 from ivcommon.http import internal_headers
 from ivcommon.metrics import metrics_router
 from ivcommon.schemas.core import DimensionScore, EvidenceItem, IdeaInput, ScoreRequest, StudentProfile
@@ -18,6 +19,7 @@ from .scorers import competition, demand, feasibility, risk
 
 SCORERS = {"demand": demand.run, "competition": competition.run, "feasibility": feasibility.run, "risk": risk.run}
 app = FastAPI(title="validators (M9)")
+internal_app(app)
 app.include_router(health_router("validators"))
 app.include_router(metrics_router())
 

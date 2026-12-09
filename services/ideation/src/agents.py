@@ -10,8 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from ivcommon.llm import DATA_SYSTEM_LINE, LLMClient, data_block
+from ivcommon.paths import repo_root
 
-PROMPTS = Path(os.environ.get("PROMPTS_DIR", str(Path(__file__).resolve().parents[3] / "prompts")))
+PROMPTS = Path(os.environ.get("PROMPTS_DIR", str(repo_root(__file__) / "prompts")))
 
 
 def prompt(name: str) -> str:
@@ -44,30 +45,68 @@ def novelty_ok(idea: dict[str, Any], launched_names: list[str], threshold: float
     return all(_sim(t, n) <= threshold for n in launched_names)
 
 
-def template_ideas(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    gaps = payload.get("gaps") or []
+def as_list(data: Any, key: str) -> list[dict[str, Any]]:
+    """Models answer with {"key": [...]} or with the bare list; both are fine."""
+    items = data.get(key) if isinstance(data, dict) else data
+    return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
+
+
+GENERIC = set(
+    "the and for with that this from your you our their are can who app tool web website platform software service "
+    "open source simple free based using use users help helps make build built create lets show launch".split()
+)
+
+
+def copies(idea: str, product: str) -> bool:
+    """The idea repeats nearly all of what the product says about itself (like the M9 duplicate check)."""
+
+    def words(t: str) -> set[str]:
+        return {w for w in re.findall(r"[a-z0-9]{3,}", t.lower()) if w not in GENERIC}
+
+    sents = re.split(r"(?<=[.!?])\s+", product)[1:5] or [product]
+    pitches = [words(" ".join(sents[: i + 1])) for i in range(len(sents))]
+    return any(len(p & words(idea)) / len(p) >= 0.85 for p in pitches if len(p) >= 5)
+
+
+def rule_objections(about: str, evidence: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Existing products among the evidence. A copy of one is fatal; a neighbour only lowers the score."""
     out = []
-    for i, g in enumerate(gaps[: payload.get("count", 8)]):
-        desc = g["description"].rstrip(".")
-        out.append(
-            {
-                "title": f"Focused tool: {desc[:60]}",
-                "one_liner": f"A small web tool that solves: {desc}",
-                "problem": desc,
-                "customer": "the people raising this complaint",
-                "niche_id": g.get("niche_id"),
-                "gap_evidence_ids": g["evidence_ids"][:2],
-                "id": f"t{payload.get('round', 1)}_{i}",
-            }
-        )
-    for r in payload.get("revise") or []:
-        out.append(
+    for e in evidence:
+        launch = re.match(r"\s*(show|launch) hn\b", e.get("name") or e["text"], re.I)
+        if e["source"] not in ("producthunt", "yc", "github") and not launch:
+            continue
+        fatal = copies(about, e["text"])
+        if fatal or e["source"] in ("producthunt", "yc"):
+            quote = " ".join(e["text"].split())[:120].replace('"', "'")
+            text = f'{"This already exists" if fatal else "An existing product covers this"}: "{quote}"'
+            out.append({"dimension": "competition", "text": text, "evidence_ids": [e["id"]], "fatal": fatal})
+    return sorted(out, key=lambda o: not o["fatal"])[:3]
+
+
+def template_ideas(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Without a language model an idea is a need someone stated, worded as a product (M7 parses `need`, `title` and
+    `customer`). Gaps that state none are skipped. In a debate round only the revised ideas are returned."""
+    if payload.get("revise"):
+        return [
             {
                 **{k: v for k, v in r.items() if k != "objections"},
                 "one_liner": r.get("one_liner", "") + " (narrowed to a single first customer segment)",
             }
-        )
-    return out
+            for r in payload["revise"]
+        ]
+    gaps = [g for g in payload.get("gaps") or [] if g.get("need")]
+    return [
+        {
+            "title": g["title"],
+            "one_liner": f"{g['title']}, for {g['customer']}",
+            "problem": g["description"],
+            "customer": g["customer"],
+            "niche_id": g.get("niche_id"),
+            "gap_evidence_ids": g["evidence_ids"][:2],
+            "id": f"t{payload.get('round', 1)}_{i}",
+        }
+        for i, g in enumerate(gaps[: payload.get("count", 8)])
+    ]
 
 
 def extract_fields_rule(text: str) -> dict[str, Any]:
@@ -99,4 +138,12 @@ def suggest_change_rule(p: dict[str, Any]) -> str:
         "risk": "Remove the feature that touches sensitive data or a single platform's API",
         "learning": "Add one component that teaches a skill you want (e.g. a small ML model)",
     }
-    return hints.get(p.get("dimension") or "", p.get("change", "Narrow the scope of the first version"))
+    change = p.get("change", "")
+    parts = []
+    if change.startswith("add "):
+        parts.append("Plan more hours per week")
+    elif change.startswith("reduce scope"):
+        parts.append("Cut features from the first version")
+    dims = re.findall(r"raise (\w+)", change) or ([p["dimension"]] if p.get("dimension") and not parts else [])
+    parts += [hints[d] for d in dims if d in hints]
+    return "; ".join(parts) or "Narrow the scope of the first version"

@@ -9,4 +9,5 @@ from .base import ScoreFn, score_dim
 async def run(
     score_fn: ScoreFn, idea: str, ev: list[EvidenceItem], p: StudentProfile | None, ctx: dict
 ) -> list[DimensionScore]:
-    return [await score_dim(score_fn, "demand_pain", idea, ev, F.demand(ev, ctx.get("trend_slope", 0.0)))]
+    slope = float((ctx.get("niche") or {}).get("trend_slope") or 0.0)
+    return [await score_dim(score_fn, "demand_pain", idea, ev, F.demand(ev, slope))]

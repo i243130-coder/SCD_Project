@@ -10,6 +10,8 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, model_validator
 
+from ivcommon.paths import repo_root
+
 DIMS = ("demand_pain", "competition", "differentiation", "feasibility", "risk", "learning")
 
 
@@ -44,6 +46,10 @@ class WhatIfCfg(BaseModel):
     step: float = 0.5
     prefer_stable: bool = True
     max_options: int = 3
+    min_effort_hours: float = 40  # base effort of any project (M9): never advise a smaller scope
+    min_scope_share: float = 0.4  # a smaller first version keeps at least this share of the work
+    max_hours_per_week: float = 80  # the profile limit
+    max_changes: int = 3  # dimensions changed together
 
 
 class VerdictConfig(BaseModel):
@@ -97,7 +103,7 @@ def default_config_path() -> Path:
     env = os.environ.get("VERDICT_CONFIG")
     if env:
         return Path(env)
-    for p in (Path("/config/verdict.yaml"), Path(__file__).resolve().parents[3] / "config" / "verdict.yaml"):
+    for p in (Path("/config/verdict.yaml"), repo_root(__file__) / "config" / "verdict.yaml"):
         if p.exists():
             return p
     raise FileNotFoundError("verdict.yaml not found (set VERDICT_CONFIG)")

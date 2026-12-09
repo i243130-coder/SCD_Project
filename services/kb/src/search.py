@@ -2,17 +2,26 @@
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import UTC, datetime
 from typing import Any, Literal
 
 from ivcommon.schemas.core import EvidenceItem
 
-from .index import Chunk, Index, tokens
+from .index import Chunk, Index, stem, tokens
 from .rerank import LexicalReranker, Reranker
 
 Mode = Literal["keyword", "vector", "hybrid", "hybrid_rerank"]
 RRF_K = 60
+# A word found in more than this share of all chunks (app, tool, open, source, build...) says nothing about the topic.
+COMMON_SHARE = 0.05
+# A related chunk must share at least this part of the idea's rarity-weighted (IDF) topic words. Lowest value at which
+# none of 12 nonsense ideas passed the evidence gate (docs/report/evidence/relevance-rule.txt); never tuned on verdicts.
+MIN_IDF_SHARE = 0.25
+# Live scouting searches the web for the idea's own words, so coincidences are certain, not accidental. Lowest value in
+# the same sweep at which no card of the whole corpus matched any nonsense idea.
+MIN_IDF_SHARE_SCOUTED = 0.40
 
 
 def rrf(*rankings: list[int], k: int = RRF_K) -> list[tuple[int, float]]:
@@ -40,8 +49,9 @@ def search_chunks(
     mode: Mode = "hybrid_rerank",
     reranker: Reranker | None = None,
 ) -> list[Chunk]:
-    kw = [i for i, _ in idx.keyword(query, 50, filters)]
-    vec = [i for i, _ in idx.vector(query, 50, filters)]
+    # each ranking scans the whole corpus on the memory backend: compute only what the mode uses
+    kw = [i for i, _ in idx.keyword(query, 50, filters)] if mode != "vector" else []
+    vec = [i for i, _ in idx.vector(query, 50, filters)] if mode != "keyword" else []
     if mode == "keyword":
         order = kw
     elif mode == "vector":
@@ -56,6 +66,29 @@ def search_chunks(
     return [idx.chunk(i) for i in order[:k]]
 
 
+def topic_words(idx: Index, text: str) -> dict[str, float]:
+    """Stems of the words that say what `text` is about, with their rarity (IDF): no stop words, no words common to
+    the whole corpus."""
+    words = sorted(set(tokens(text)))
+    share, n = idx.doc_share(words), max(1, idx.n_chunks())
+    return {stem(w): math.log(1 + n / (1 + share[w] * n)) for w in words if share[w] <= COMMON_SHARE}
+
+
+def keep_relevant(idx: Index, chunks: list[Chunk], text: str) -> list[Chunk]:
+    """Nearest-neighbour search always returns k results, even for nonsense. Evidence must be about the idea, or the
+    evidence gate (3 sources on 2 platforms) can never fail. Without any topic word nothing counts as evidence."""
+    words = topic_words(idx, text)
+    return [c for c in chunks if related(words, c.toks)]
+
+
+def related(words: dict[str, float], toks: list[str], min_share: float = MIN_IDF_SHARE) -> bool:
+    """Two ordinary words ("patterns", "send") appear together in unrelated long texts by chance, so the shared words
+    must also carry enough of the idea's rarity."""
+    shared = words.keys() & {stem(t) for t in toks}
+    need = 1 if len(words) <= 3 else 2
+    return len(shared) >= need and sum(words[w] for w in shared) >= min_share * sum(words.values())
+
+
 def dedupe_cards(chunks: list[Chunk], k: int) -> list[Chunk]:
     seen, out = set(), []
     for c in chunks:
@@ -68,13 +101,23 @@ def dedupe_cards(chunks: list[Chunk], k: int) -> list[Chunk]:
     return out
 
 
+def quote_for(c: Chunk, query: str, limit: int = 300) -> str:
+    """A product is quoted from its start, "Name. What it does": without the name nobody can tell which product it is.
+    Everything else is quoted by its best sentence."""
+    if c.source in ("yc", "github", "producthunt") or re.match(r"\s*(show|launch) hn\b", c.text, re.I):
+        head, _, rest = c.text.partition("\n")
+        # the header is "Name. Summary"; later chunks only have the name there
+        return " ".join((head if len(head.split()) >= 8 or not rest else c.text).split())[:limit]
+    return best_quote(c.text, query, limit)
+
+
 def to_evidence(chunks: list[Chunk], query: str) -> list[EvidenceItem]:
     now = datetime.now(UTC)
     return [
         EvidenceItem(
             evidence_id=c.chunk_id,
             card_id=c.card_id,
-            quote=best_quote(c.text, query),
+            quote=quote_for(c, query),
             source=c.source,
             url=c.url,
             retrieved_at=now,
