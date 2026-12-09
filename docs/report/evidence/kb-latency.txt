@@ -1,0 +1,5 @@
+KB /search latency on the cluster, KB_BACKEND=postgres, 17,789+ cards, uncached, sequential, called inside the kb pod, 2026-12-09 00:39
+keyword        n=12 median 201 ms  max 650 ms
+vector         n=12 median 202 ms  max 551 ms
+hybrid         n=12 median 177 ms  max 463 ms
+hybrid_rerank  n=12 median 156 ms  max 465 ms

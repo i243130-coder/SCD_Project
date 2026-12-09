@@ -11,11 +11,16 @@ flowchart LR
   V --> S[Scorer M10]
   O -. trace .-> T[AgentOps M13]
   SC[Scouts M4 CronJobs] --> TL[Tools M5] --> NET((Internet))
+  I & S & C -->|hosted LLM| TL
   SC --> RAW[(raw PVC)] --> ING[Ingestion M6i] --> SNAP[(card snapshot)] --> K & A
+  PR[Prometheus + Grafana] -. scrape /metrics .-> G & O & V & E
 ```
 
-Only **M5** has internet egress (NetworkPolicy); only the **gateway** is reachable from the Ingress; the UI pods
-can only talk to the gateway.
+Only **M5** has internet egress (NetworkPolicy). The hosted LLM (M8, M10, M12) and the model download go through M5 as
+well, and only M5 has the provider key. Each pod gets only the secret keys it needs; only the **gateway** is reachable from the Ingress; the UI pods
+can only talk to the gateway. The NetworkPolicy test (`scripts/netpol_test.sh`, `docs/report/evidence/C-netpol.txt`) shows
+M5 reaching `api.github.com` and 12 other services blocked; the LLM callers reach only M5's `/llm` proxy.
+Prometheus and Grafana run in namespace `monitoring` (`scripts/monitoring_up.sh`).
 
 ## A Validate run, step by step (`services/orchestrator/src/machines/validate.py`)
 
@@ -23,7 +28,7 @@ can only talk to the gateway.
    (key = idea text + profile version + weights version + rubric set + engine version + KB snapshot). Hit → DONE.
 2. **CLARIFY_CHECK** — extract customer/scope/platform/features; for each missing field run M11 `/whatif` with an
    optimistic and a pessimistic assumption; ask **only** if the two verdicts differ (max 3) → WAITING_ANSWER.
-3. **EVIDENCE** — 4 KB searches (problem, complaints, competitors, customers). Count independent sources (cards)
+3. **EVIDENCE** — KB searches with the same topic, one per platform group, so one busy platform cannot crowd out the others. Count independent sources (cards)
    and platforms. Thin evidence → deep search (scouts via M5); if `spent + estimate > budget` → WAITING_APPROVAL.
 4. **SCORING** — 4 scorers in parallel (`asyncio.gather`, per-call timeout + 2 retries). A scorer whose input hash
    (text, evidence ids, rubric version, model) did not change is reused (`cache_hit`). A scorer that fails abstains.
@@ -35,11 +40,19 @@ can only talk to the gateway.
 
 Every transition is persisted and emitted as a `state` event and a trace `decision` record.
 
+The user's **Challenge** button (U8) is separate: M12 checks the claim against the evidence it cites. A supported
+claim is defended; an unsupported one is removed, that scorer re-runs and M11 decides again
+(`docs/report/evidence/G-critic-challenge-injection.txt`). Only a claim that is on the card can be challenged.
+
 ## Why the LLM never decides
 
 Scores come from M10 (model) + computed features (M9), each **with evidence ids** that M9/M10 verify exist among the
 retrieved evidence (invented ids are dropped; none left → abstain). The verdict comes from `services/verdict`, which
 has a test that greps the code for LLM/HTTP imports.
+
+**Prompt files.** M8 loads `ideator`, `skeptic`, `suggest_change` and `extract_fields` from `prompts/`. The critic keeps its
+entailment prompt in code (`services/critic/src/claims.py`). `gap_analyst` and `niche_namer` are registered drafts that no
+service loads: gaps and niche names are computed by rules.
 
 ## Viva questions to practise
 
