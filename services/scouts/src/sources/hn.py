@@ -10,6 +10,7 @@ from .base import RawItem, Source
 
 _TAGS = re.compile(r"<[^>]+>")
 ALGOLIA = "https://hn.algolia.com/api/v1/search_by_date"
+ALGOLIA_BEST = "https://hn.algolia.com/api/v1/search"
 
 
 class HackerNews(Source):
@@ -26,13 +27,14 @@ class HackerNews(Source):
         for tag in ("show_hn", "ask_hn"):
             for page in range(max_pages):
                 data = await self.fetch(
-                    ALGOLIA,
+                    ALGOLIA_BEST if self.any_words else ALGOLIA,
                     {
                         "tags": tag,
                         "query": query or "",
                         "page": page,
                         "hitsPerPage": 100,
                         "numericFilters": f"created_at_i>{since}",
+                        **({"optionalWords": query} if query and self.any_words else {}),
                     },
                 )
                 hits = data.get("hits", []) if isinstance(data, dict) else []

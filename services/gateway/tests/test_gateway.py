@@ -121,10 +121,13 @@ def test_compare_six_rows(env):
             ],
         }
 
+    for i in ("i1", "i2"):
+        mock.get(f"http://profile.test/ideas/{i}").respond(200, json={"id": i, "user_id": "u_1", "title": f"Idea {i}"})
     mock.get("http://profile.test/verdicts/i1/1").respond(200, json=v(3))
     mock.get("http://profile.test/verdicts/i2/2").respond(200, json=v(4))
     h = token(c)
     body = c.get("/compare", params={"a": "i1@1", "b": "i2@v2"}, headers=h).json()
+    assert (body["a"]["title"], body["b"]["title"]) == ("Idea i1 v1", "Idea i2 v2")
     assert len(body["dimensions"]) == 6 and body["dimensions"][0]["b"] == 4
 
 
@@ -147,6 +150,19 @@ async def test_run_slot_released_when_run_finishes_without_any_subscriber():
     assert await main._active_runs("u_1") == main.MAX_CONCURRENT_RUNS - 2
 
 
+async def test_run_slot_released_with_the_log_the_orchestrator_really_writes():
+    """The change to DONE comes after the result; every user was locked out (429) after five finished runs."""
+    r = fakeredis.aioredis.FakeRedis()
+    main.app.state.redis = r
+    await main._hold_slot("u_1", "run_a")
+    await _final(r, "run_a")
+    await r.rpush("runlog:run_a", json.dumps({"type": "state", "payload": {"from": "CARD", "to": "DONE"}}))
+    assert await main._active_runs("u_1") == 0
+    await main._hold_slot("u_1", "run_b")  # a Discover run whose child has finished is still running
+    await r.rpush("runlog:run_b", json.dumps({"type": "state", "payload": {"to": "DONE", "child": "idea 1"}}))
+    assert await main._active_runs("u_1") == 1
+
+
 async def test_child_result_does_not_release_the_parent_slot():
     r = fakeredis.aioredis.FakeRedis()
     main.app.state.redis = r
@@ -165,3 +181,40 @@ async def test_sse_closes_on_terminal_error_and_reconnects_do_not_touch_slots():
         out = [chunk async for chunk in main.event_stream("run_e", None)]
         assert len(out) == 2 and '"error"' in out[1]
     assert await main._active_runs("u_1") == 0
+
+
+def test_other_peoples_runs_and_ideas_look_missing(env):
+    c, mock = env
+    mock.get("http://profile.test/runs/run_x").respond(200, json={"id": "run_x", "user_id": "u_2"})
+    mock.get("http://profile.test/ideas/i9").respond(200, json={"id": "i9", "user_id": "u_2"})
+    h = token(c)
+    for path in ("/runs/run_x", "/runs/run_x/events", "/runs/run_x/trace", "/ideas/i9/versions"):
+        assert c.get(path, headers=h).status_code == 404, path
+    assert c.get("/compare", params={"a": "i9@1", "b": "i9@1"}, headers=h).status_code == 404
+    assert c.post("/runs/run_x/approve", json={"approve": True}, headers=h).status_code == 404
+    assert c.post("/ideas/i9/whatif", json={"from_version": 1, "option_index": 0}, headers=h).status_code == 404
+
+
+def test_stream_ticket_opens_one_run_once_and_the_jwt_is_not_accepted_in_the_url(env):
+    c, mock = env
+    for r in ("run_1", "run_2"):
+        mock.get(f"http://profile.test/runs/{r}").respond(200, json={"id": r, "user_id": "u_1"})
+    mock.get("http://profile.test/runs/run_x").respond(200, json={"id": "run_x", "user_id": "u_2"})
+    h = token(c)
+    import asyncio
+
+    new = lambda: c.post("/runs/run_1/ticket", headers=h).json()["ticket"]  # noqa: E731
+    assert c.get("/runs/run_1/events", params={"token": h["Authorization"][7:]}).status_code == 401
+    assert c.get("/runs/run_2/events", params={"ticket": new()}).status_code == 401
+    assert c.get("/profile", params={"ticket": new()}).status_code == 401
+    assert c.post("/runs/run_x/ticket", headers=h).status_code == 404
+    t = new()
+    assert asyncio.run(main._ticket_user(t, "/runs/run_1/events")) == "u_1"
+    assert asyncio.run(main._ticket_user(t, "/runs/run_1/events")) is None
+
+
+def test_own_trace_is_proxied(env):
+    c, mock = env
+    mock.get("http://profile.test/runs/run_1").respond(200, json={"id": "run_1", "user_id": "u_1"})
+    mock.get(url__regex=r".*/runs/run_1/trace$").respond(200, json={"run_id": "run_1", "steps": []})
+    assert c.get("/runs/run_1/trace", headers=token(c)).json()["run_id"] == "run_1"

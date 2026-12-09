@@ -17,10 +17,14 @@ class GitHub(Source):
     ) -> tuple[list[RawItem], str | None]:
         since = cursor or "2024-01-01"
         q = f"{query or 'topic:saas'} stars:>50 created:>{since}"
+        order: dict[str, str] = {"sort": "stars"}
+        if query and self.any_words:
+            q = f"{' OR '.join(query.split()[:5])} stars:>50 created:>{since}"  # the API allows 5 operators
+            order = {}  # GitHub's best match
         items: list[RawItem] = []
         newest = since
         for page in range(1, max_pages + 1):
-            data = await self.fetch(API, {"q": q, "sort": "stars", "per_page": 100, "page": page})
+            data = await self.fetch(API, {"q": q, **order, "per_page": 100, "page": page})
             repos = data.get("items", []) if isinstance(data, dict) else []
             for r in repos:
                 created = (r.get("created_at") or "")[:10]

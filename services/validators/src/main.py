@@ -10,8 +10,8 @@ from pydantic import BaseModel
 
 from ivcommon.config import get_settings
 from ivcommon.health import health_router
-from ivcommon.internal import internal_app
 from ivcommon.http import internal_headers
+from ivcommon.internal import internal_app
 from ivcommon.metrics import metrics_router
 from ivcommon.schemas.core import DimensionScore, EvidenceItem, IdeaInput, ScoreRequest, StudentProfile
 

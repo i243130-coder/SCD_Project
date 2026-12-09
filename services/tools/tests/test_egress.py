@@ -54,7 +54,8 @@ def test_llm_limits_and_429_passthrough(client):
 
 def test_llm_host_is_not_fetchable(client):
     c, _ = client
-    assert c.post("/fetch", json={"url": "https://llm.example/v1/models"}).status_code == 403
+    r = c.post("/fetch", json={"url": "https://llm.example/v1/models"}, headers={"X-Internal-Token": "internal"})
+    assert r.status_code == 403  # the allow-list, not only the token, keeps the LLM host out of /fetch
 
 
 def test_model_stream_follows_only_github_redirects(client):

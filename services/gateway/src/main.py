@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import secrets
 import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -27,6 +28,7 @@ from ivcommon.schemas.core import DIMENSIONS, StudentProfile
 S = get_settings()
 JWT_ALG = "HS256"
 JWT_TTL_H = 12
+TICKET_TTL_S = 30  # an event-stream ticket: one run, one connection
 USER_RPM = int(os.environ.get("RATE_USER_PER_MIN", "60"))
 AUTH_IP_RPM = int(os.environ.get("RATE_AUTH_IP_PER_MIN", "20"))
 MAX_CONCURRENT_RUNS = int(os.environ.get("MAX_CONCURRENT_RUNS", "5"))
@@ -100,6 +102,16 @@ def make_token(uid: str, email: str) -> str:
     return jwt.encode({"sub": uid, "email": email, "exp": exp}, _secret(), algorithm=JWT_ALG)
 
 
+async def _ticket_user(ticket: str, path: str) -> str | None:
+    """EventSource cannot send headers and URLs end up in logs, so the stream URL carries a one-time ticket that only
+    opens this run's events, never the JWT."""
+    raw = await redis().getdel(f"sse:{ticket}")
+    if raw is None:
+        return None
+    user_id, run_id = (raw.decode() if isinstance(raw, bytes) else raw).split("|", 1)
+    return user_id if path == f"/runs/{run_id}/events" else None
+
+
 @app.middleware("http")
 async def auth_and_limits(request: Request, call_next: Any) -> Response:
     path = request.url.path
@@ -112,13 +124,18 @@ async def auth_and_limits(request: Request, call_next: Any) -> Response:
             return JSONResponse({"detail": "rate limited"}, 429, headers={"Retry-After": str(retry)})
     elif not path.startswith(PUBLIC):
         header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ").strip() or request.query_params.get("token", "")
-        try:
-            claims = jwt.decode(token, _secret(), algorithms=[JWT_ALG])
-        except jwt.PyJWTError:
+        ticket = request.query_params.get("ticket", "")
+        if ticket and not header:
+            user_id = await _ticket_user(ticket, path)
+        else:
+            try:
+                user_id = jwt.decode(header.removeprefix("Bearer ").strip(), _secret(), algorithms=[JWT_ALG])["sub"]
+            except jwt.PyJWTError:
+                user_id = None
+        if user_id is None:
             return JSONResponse({"detail": "not authenticated"}, 401)
-        request.state.user_id = claims["sub"]
-        ok, retry = await take_token(f"user:{claims['sub']}", USER_RPM)
+        request.state.user_id = user_id
+        ok, retry = await take_token(f"user:{user_id}", USER_RPM)
         if not ok:
             return JSONResponse({"detail": "rate limited"}, 429, headers={"Retry-After": str(retry)})
     resp: Response = await call_next(request)
@@ -212,6 +229,11 @@ def _is_final(raw: bytes | str | None) -> bool:
     return ev.get("type") in ("result", "error") and "child" not in (ev.get("payload") or {})
 
 
+def _is_end_state(raw: bytes | str) -> bool:
+    p = json.loads(raw).get("payload") or {}
+    return p.get("to") in ("DONE", "FAILED") and "child" not in p
+
+
 async def _active_runs(user_id: str) -> int:
     """One slot per run (sorted set run_id -> start time). A slot is freed when the run's log ends with a final
     event, whether or not anyone is watching its SSE stream; slots older than RUN_SLOT_TTL_S are dropped as stale."""
@@ -219,7 +241,8 @@ async def _active_runs(user_id: str) -> int:
     await r.zremrangebyscore(key, 0, time.time() - RUN_SLOT_TTL_S)
     for rid in await r.zrange(key, 0, -1):
         rid = rid.decode() if isinstance(rid, bytes) else rid
-        if _is_final(await r.lindex(f"runlog:{rid}", -1)):
+        # not only the last entry: the orchestrator logs the change to DONE after the result
+        if any(_is_final(e) or _is_end_state(e) for e in await r.lrange(f"runlog:{rid}", -3, -1)):
             await r.zrem(key, rid)
     return int(await r.zcard(key))
 
@@ -251,23 +274,39 @@ async def discover(b: DiscoverIn, user_id: str = Depends(uid)) -> Any:
 
 @app.post("/validate", status_code=202)
 async def validate(b: ValidateIn, user_id: str = Depends(uid)) -> Any:
-    text = b.idea_text
+    text, version = b.idea_text, 1
+    if b.idea_id:
+        await own_idea(b.idea_id, user_id)
     if text is None and b.idea_id:
         versions = await upstream("GET", f"{S.profile_url}/ideas/{b.idea_id}/versions")
         if not versions:
             raise HTTPException(404, "idea not found")
-        text = versions[-1]["text"]
+        text, version = versions[-1]["text"], versions[-1]["version"]
     if not text:
         raise HTTPException(422, "idea_text or idea_id required")
     text = await input_rail(text)
-    return await _start_run(user_id, {"kind": "validate", "user_id": user_id, "idea_text": text, "idea_id": b.idea_id})
+    body = {"kind": "validate", "user_id": user_id, "idea_text": text, "idea_id": b.idea_id, "version": version}
+    return await _start_run(user_id, body)
+
+
+async def own_run(run_id: str, user_id: str) -> dict[str, Any]:
+    """Every /runs/{id}/... route: someone else's run looks like a missing one."""
+    row = await upstream("GET", f"{S.profile_url}/runs/{run_id}")
+    if row["user_id"] != user_id:
+        raise HTTPException(404, "run not found")
+    return row  # type: ignore[no-any-return]
+
+
+async def own_idea(idea_id: str, user_id: str) -> dict[str, Any]:
+    idea = await upstream("GET", f"{S.profile_url}/ideas/{idea_id}")
+    if idea["user_id"] != user_id:
+        raise HTTPException(404, "idea not found")
+    return idea  # type: ignore[no-any-return]
 
 
 @app.get("/runs/{run_id}")
 async def get_run(run_id: str, user_id: str = Depends(uid)) -> Any:
-    row = await upstream("GET", f"{S.profile_url}/runs/{run_id}")
-    if row["user_id"] != user_id:
-        raise HTTPException(404, "run not found")
+    row = await own_run(run_id, user_id)
     try:
         live = await upstream("GET", f"{S.orchestrator_url}/runs/{run_id}")
     except HTTPException:
@@ -283,6 +322,7 @@ class AnswerIn(BaseModel):
 
 @app.post("/runs/{run_id}/answer")
 async def answer(run_id: str, b: AnswerIn, user_id: str = Depends(uid)) -> Any:
+    await own_run(run_id, user_id)
     if b.answer:
         b.answer = await input_rail(b.answer)
     return await upstream("POST", f"{S.orchestrator_url}/runs/{run_id}/answer", json=b.model_dump())
@@ -295,6 +335,7 @@ class ApproveIn(BaseModel):
 
 @app.post("/runs/{run_id}/approve")
 async def approve(run_id: str, b: ApproveIn, user_id: str = Depends(uid)) -> Any:
+    await own_run(run_id, user_id)
     return await upstream("POST", f"{S.orchestrator_url}/runs/{run_id}/approve", json=b.model_dump())
 
 
@@ -333,13 +374,33 @@ async def event_stream(
         await pubsub.unsubscribe(f"run:{run_id}")  # slots are freed by run end (_active_runs), not by streams
 
 
+@app.post("/runs/{run_id}/ticket")
+async def ticket(run_id: str, user_id: str = Depends(uid)) -> dict[str, str]:
+    await own_run(run_id, user_id)
+    t = secrets.token_urlsafe(24)
+    await redis().set(f"sse:{t}", f"{user_id}|{run_id}", ex=TICKET_TTL_S)
+    return {"ticket": t}
+
+
 @app.get("/runs/{run_id}/events")
 async def events(run_id: str, request: Request, user_id: str = Depends(uid)) -> StreamingResponse:
+    await own_run(run_id, user_id)
     return StreamingResponse(
         event_stream(run_id, request),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.get("/runs/{run_id}/trace")
+async def trace(run_id: str, user_id: str = Depends(uid)) -> Any:
+    await own_run(run_id, user_id)
+    return await upstream("GET", f"{S.agentops_url}/runs/{run_id}/trace")
+
+
+@app.get("/drift/latest")
+async def drift() -> Any:
+    return await upstream("GET", f"{S.agentops_url}/drift/latest")
 
 
 # ------------------------------------------------------------------ ideas, what-if, challenge, compare
@@ -358,6 +419,7 @@ class WhatIfIn(BaseModel):
 
 @app.post("/ideas/{idea_id}/challenge")
 async def challenge(idea_id: str, b: ChallengeIn, user_id: str = Depends(uid)) -> Any:
+    await own_idea(idea_id, user_id)
     return await upstream(
         "POST", f"{S.orchestrator_url}/ideas/{idea_id}/challenge", json={**b.model_dump(), "user_id": user_id}
     )
@@ -365,11 +427,22 @@ async def challenge(idea_id: str, b: ChallengeIn, user_id: str = Depends(uid)) -
 
 @app.post("/ideas/{idea_id}/whatif", status_code=202)
 async def whatif(idea_id: str, b: WhatIfIn, user_id: str = Depends(uid)) -> Any:
+    await own_idea(idea_id, user_id)
     if b.change_text:
         b.change_text = await input_rail(b.change_text)
     return await upstream(
         "POST", f"{S.orchestrator_url}/ideas/{idea_id}/whatif", json={**b.model_dump(), "user_id": user_id}
     )
+
+
+class EvidenceIn(BaseModel):
+    ids: list[str] = Field(max_length=100)
+
+
+@app.post("/evidence/links")
+async def evidence_links(b: EvidenceIn) -> Any:
+    """Public source pages behind evidence ids (the links on the verdict card)."""
+    return await upstream("POST", f"{S.kb_url}/evidence/links", json=b.model_dump())
 
 
 @app.get("/ideas")
@@ -379,6 +452,7 @@ async def ideas(user_id: str = Depends(uid)) -> Any:
 
 @app.get("/ideas/{idea_id}/versions")
 async def versions(idea_id: str, user_id: str = Depends(uid)) -> Any:
+    await own_idea(idea_id, user_id)
     return await upstream("GET", f"{S.profile_url}/ideas/{idea_id}/versions")
 
 
@@ -394,6 +468,10 @@ def _parse_ref(ref: str) -> tuple[str, int]:
 
 @app.get("/compare")
 async def compare(a: str, b: str, user_id: str = Depends(uid)) -> dict[str, Any]:
+    titles = []
+    for ref in (a, b):
+        idea_id, version = _parse_ref(ref)
+        titles.append(f"{(await own_idea(idea_id, user_id)).get('title') or idea_id} v{version}")
     va = await upstream("GET", f"{S.profile_url}/verdicts/{_parse_ref(a)[0]}/{_parse_ref(a)[1]}")
     vb = await upstream("GET", f"{S.profile_url}/verdicts/{_parse_ref(b)[0]}/{_parse_ref(b)[1]}")
     rows = []
@@ -410,7 +488,19 @@ async def compare(a: str, b: str, user_id: str = Depends(uid)) -> dict[str, Any]
             }
         )
     return {
-        "a": {"ref": a, "verdict": va["verdict"], "score": va["score"], "stability": va["stability"]},
-        "b": {"ref": b, "verdict": vb["verdict"], "score": vb["score"], "stability": vb["stability"]},
+        "a": {
+            "ref": a,
+            "title": titles[0],
+            "verdict": va["verdict"],
+            "score": va["score"],
+            "stability": va["stability"],
+        },
+        "b": {
+            "ref": b,
+            "title": titles[1],
+            "verdict": vb["verdict"],
+            "score": vb["score"],
+            "stability": vb["stability"],
+        },
         "dimensions": rows,
     }

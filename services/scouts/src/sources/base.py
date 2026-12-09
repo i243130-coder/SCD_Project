@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from ivcommon.config import get_settings
+from ivcommon.http import internal_headers
 
 
 @dataclass
@@ -34,6 +35,7 @@ class Source:
     connector = "generic"
     rate_per_s = 1.0
     max_failures = 3
+    any_words = False  # on-demand idea search: match any of the query words, best match first
 
     def __init__(
         self,
@@ -64,7 +66,7 @@ class Source:
             await self._sleep(wait)
         for attempt in range(4):
             self._last = time.monotonic()
-            headers = {"X-Run-Id": self.run_id} if self.run_id else {}
+            headers = internal_headers(self.run_id)
             try:
                 r = await self.c.post(
                     f"{self.tools}/fetch",
