@@ -1,17 +1,21 @@
 # kind cluster with the default CNI disabled so Calico (which ENFORCES NetworkPolicy) can be installed.
-#   kind create cluster --name iv --config k8s/kind-config.yaml
-#   kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.1/manifests/calico.yaml
-#   kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.0/deploy/static/provider/kind/deploy.yaml
-#   kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml   (add --kubelet-insecure-tls)
+# scripts/cluster_up.sh creates the cluster and installs Calico, ingress-nginx and metrics-server.
+# - Both published ports listen on 127.0.0.1 only: the test cluster is not reachable from the LAN.
+# - apiServerPort is fixed: a random port can fall into a Windows (Hyper-V) excluded port range after a reboot, and the
+#   cluster is then unreachable although every pod is healthy (docs/report/evidence/cluster-bringup.txt).
+# - kind >= 0.27 ships containerd 2, which ignores `registry.mirrors`; the registry is set up through
+#   /etc/containerd/certs.d/<host>/hosts.toml (written by cluster_up.sh).
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 networking:
   disableDefaultCNI: true
   podSubnet: 192.168.0.0/16
+  apiServerAddress: 127.0.0.1
+  apiServerPort: 16443
 containerdConfigPatches:
   - |-
-    [plugins."io.containerd.grpc.v1.cri".registry.mirrors."localhost:5001"]
-      endpoint = ["http://kind-registry:5000"]
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
 nodes:
   - role: control-plane
     kubeadmConfigPatches:
@@ -21,4 +25,4 @@ nodes:
           kubeletExtraArgs:
             node-labels: "ingress-ready=true"
     extraPortMappings:
-      - { containerPort: 80, hostPort: 8088, protocol: TCP }
+      - { containerPort: 80, hostPort: 8088, listenAddress: "127.0.0.1", protocol: TCP }

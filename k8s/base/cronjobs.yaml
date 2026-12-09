@@ -11,7 +11,7 @@ spec:
       template:
         metadata:
           labels:
-            app: scouts
+            app: scout-job
             tier: internal
         spec:
           restartPolicy: OnFailure
@@ -29,9 +29,13 @@ spec:
                 name: service-urls
             - configMapRef:
                 name: common-config
-            - secretRef:
-                name: app-secrets
-                optional: true
+            env:
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: INTERNAL_TOKEN
+                  optional: false
             resources:
               requests:
                 cpu: 100m
@@ -72,7 +76,7 @@ spec:
       template:
         metadata:
           labels:
-            app: scouts
+            app: scout-job
             tier: internal
         spec:
           restartPolicy: OnFailure
@@ -90,9 +94,13 @@ spec:
                 name: service-urls
             - configMapRef:
                 name: common-config
-            - secretRef:
-                name: app-secrets
-                optional: true
+            env:
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: INTERNAL_TOKEN
+                  optional: false
             resources:
               requests:
                 cpu: 100m
@@ -133,7 +141,7 @@ spec:
       template:
         metadata:
           labels:
-            app: scouts
+            app: scout-job
             tier: internal
         spec:
           restartPolicy: OnFailure
@@ -151,9 +159,13 @@ spec:
                 name: service-urls
             - configMapRef:
                 name: common-config
-            - secretRef:
-                name: app-secrets
-                optional: true
+            env:
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: INTERNAL_TOKEN
+                  optional: false
             resources:
               requests:
                 cpu: 100m
@@ -194,7 +206,7 @@ spec:
       template:
         metadata:
           labels:
-            app: scouts
+            app: scout-job
             tier: internal
         spec:
           restartPolicy: OnFailure
@@ -212,9 +224,13 @@ spec:
                 name: service-urls
             - configMapRef:
                 name: common-config
-            - secretRef:
-                name: app-secrets
-                optional: true
+            env:
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: INTERNAL_TOKEN
+                  optional: false
             resources:
               requests:
                 cpu: 100m
@@ -260,6 +276,61 @@ spec:
         spec:
           restartPolicy: OnFailure
           containers:
+          - name: publish
+            image: registry/kb:set-by-deploy
+            args:
+            - python
+            - -m
+            - src.publish
+            envFrom:
+            - configMapRef:
+                name: service-urls
+            - configMapRef:
+                name: common-config
+            env:
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: INTERNAL_TOKEN
+                  optional: false
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: POSTGRES_PASSWORD
+                  optional: false
+            resources:
+              requests:
+                cpu: 100m
+                memory: 128Mi
+              limits:
+                cpu: 500m
+                memory: 512Mi
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 10001
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - &id001
+              name: snapshot
+              mountPath: /data/snapshot
+          volumes:
+          - name: tmp
+            emptyDir: {}
+          - name: raw
+            persistentVolumeClaim:
+              claimName: scout-raw
+          - name: snapshot
+            persistentVolumeClaim:
+              claimName: card-snapshot
+          initContainers:
           - name: ingestion
             image: registry/ingestion:set-by-deploy
             args:
@@ -271,9 +342,7 @@ spec:
                 name: service-urls
             - configMapRef:
                 name: common-config
-            - secretRef:
-                name: app-secrets
-                optional: true
+            env: []
             resources:
               requests:
                 cpu: 100m
@@ -294,67 +363,4 @@ spec:
               mountPath: /tmp
             - name: raw
               mountPath: /data/raw
-            - name: snapshot
-              mountPath: /data/snapshot
-          volumes:
-          - name: tmp
-            emptyDir: {}
-          - name: raw
-            persistentVolumeClaim:
-              claimName: scout-raw
-          - name: snapshot
-            persistentVolumeClaim:
-              claimName: card-snapshot
----
-apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: analyst-recompute
-  namespace: idea-validator
-spec:
-  schedule: 30 4 * * *
-  jobTemplate:
-    spec:
-      template:
-        metadata:
-          labels:
-            app: recompute
-            tier: internal
-        spec:
-          restartPolicy: OnFailure
-          containers:
-          - name: recompute
-            image: registry/evaluation:set-by-deploy
-            args:
-            - python
-            - -c
-            - import httpx,os;[httpx.post(os.environ[k]+p,timeout=60) for k,p in (('KB_URL','/reload'),('ANALYST_URL','/recompute'))]
-            envFrom:
-            - configMapRef:
-                name: service-urls
-            - configMapRef:
-                name: common-config
-            - secretRef:
-                name: app-secrets
-                optional: true
-            resources:
-              requests:
-                cpu: 100m
-                memory: 128Mi
-              limits:
-                cpu: 500m
-                memory: 512Mi
-            securityContext:
-              runAsNonRoot: true
-              runAsUser: 10001
-              allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: true
-              capabilities:
-                drop:
-                - ALL
-            volumeMounts:
-            - name: tmp
-              mountPath: /tmp
-          volumes:
-          - name: tmp
-            emptyDir: {}
+            - *id001

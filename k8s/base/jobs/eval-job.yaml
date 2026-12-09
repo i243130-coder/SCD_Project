@@ -12,7 +12,7 @@ spec:
         app: evaluation
         tier: internal
     spec:
-      restartPolicy: OnFailure
+      restartPolicy: Never
       containers:
       - name: eval
         image: registry/evaluation:set-by-deploy
@@ -25,9 +25,7 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
+        env: []
         resources:
           requests:
             cpu: 100m

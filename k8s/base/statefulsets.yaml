@@ -40,9 +40,9 @@ spec:
         resources:
           requests:
             cpu: 100m
-            memory: 256Mi
+            memory: 320Mi
           limits:
-            cpu: '1'
+            cpu: '2'
             memory: 1Gi
         securityContext:
           runAsNonRoot: true
@@ -109,9 +109,9 @@ spec:
         resources:
           requests:
             cpu: 100m
-            memory: 256Mi
+            memory: 320Mi
           limits:
-            cpu: '1'
+            cpu: '2'
             memory: 1Gi
         securityContext:
           runAsNonRoot: true
@@ -170,16 +170,20 @@ spec:
         image: qdrant/qdrant:v1.12.4
         ports:
         - containerPort: 6333
-        env: []
+        env:
+        - name: QDRANT__STORAGE__SNAPSHOTS_PATH
+          value: /qdrant/storage/snapshots
+        - name: QDRANT__STORAGE__TEMP_PATH
+          value: /qdrant/storage/tmp
         volumeMounts:
         - name: data
           mountPath: /qdrant/storage
         resources:
           requests:
             cpu: 100m
-            memory: 256Mi
+            memory: 320Mi
           limits:
-            cpu: '1'
+            cpu: '2'
             memory: 1Gi
         securityContext:
           runAsNonRoot: true

@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 DEFAULT = (
     "hacker-news.firebaseio.com,hn.algolia.com,api.github.com,api.producthunt.com,"
-    "www.ycombinator.com,oauth.reddit.com,www.reddit.com"
+    "yc-oss.github.io,oauth.reddit.com,www.reddit.com"
 )
 
 
@@ -17,7 +17,11 @@ def allowed_domains() -> set[str]:
 
 
 def is_allowed(url: str, domains: set[str] | None = None) -> bool:
-    p = urlparse(url)
-    if p.scheme not in ("http", "https") or not p.hostname:
+    """HTTPS on port 443 to a listed host; no user:password@ part."""
+    try:
+        p = urlparse(url)
+        if p.scheme != "https" or not p.hostname or p.port not in (None, 443) or "@" in p.netloc:
+            return False
+    except ValueError:  # malformed port
         return False
     return p.hostname.lower() in (domains if domains is not None else allowed_domains())

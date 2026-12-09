@@ -8,6 +8,7 @@ x-svc: &svc
     timeout: 5s
     retries: 10
 
+# LLM calls go through M5, which holds the provider key (as in the cluster); .env keeps the provider's own URL.
 services:
   postgres:
     image: postgres:16.4-alpine
@@ -38,6 +39,7 @@ services:
     <<: *svc
     build: {context: ., dockerfile: services/tools/Dockerfile}
     image: idea-validator/tools:dev
+    environment: {LLM_UPSTREAM_URL: "${LLM_BASE_URL:-}"}
     depends_on: {redis: {condition: service_healthy}}
   kb:
     <<: *svc
@@ -56,6 +58,7 @@ services:
     <<: *svc
     build: {context: ., dockerfile: services/ideation/Dockerfile}
     image: idea-validator/ideation:dev
+    environment: {LLM_BASE_URL: "http://tools:8000/llm/v1", LLM_API_KEY: ""}
   validators:
     <<: *svc
     build: {context: ., dockerfile: services/validators/Dockerfile}
@@ -64,6 +67,7 @@ services:
     <<: *svc
     build: {context: ., dockerfile: services/scorer/Dockerfile}
     image: idea-validator/scorer:dev
+    environment: {LLM_BASE_URL: "http://tools:8000/llm/v1", LLM_API_KEY: ""}
   verdict:
     <<: *svc
     build: {context: ., dockerfile: services/verdict/Dockerfile}
@@ -72,6 +76,7 @@ services:
     <<: *svc
     build: {context: ., dockerfile: services/critic/Dockerfile}
     image: idea-validator/critic:dev
+    environment: {LLM_BASE_URL: "http://tools:8000/llm/v1", LLM_API_KEY: ""}
   agentops:
     <<: *svc
     build: {context: ., dockerfile: services/agentops/Dockerfile}
@@ -82,6 +87,7 @@ services:
     <<: *svc
     build: {context: ., dockerfile: services/scouts/Dockerfile}
     image: idea-validator/scouts:dev
+    user: "0"  # dev only: the named volume belongs to root
     volumes: [rawdata:/data/raw]
   gateway:
     <<: *svc
@@ -102,6 +108,7 @@ services:
   ingestion:
     profiles: [jobs]
     build: {context: ., dockerfile: jobs/ingestion/Dockerfile}
+    user: "0"  # dev only, as above
     env_file: .env
     volumes: [rawdata:/data/raw, ./data/snapshot:/data/snapshot]
 

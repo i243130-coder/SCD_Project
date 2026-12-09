@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app: snapshot-copy
+    tier: internal
+  name: snapshot-copy
+  namespace: idea-validator
+spec:
+  restartPolicy: OnFailure
+  containers:
+  - name: copy
+    image: registry/kb:set-by-deploy
+    args:
+    - sleep
+    - '3600'
+    envFrom: []
+    env: []
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+        - ALL
+    volumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    - name: snapshot
+      mountPath: /data/snapshot
+  volumes:
+  - name: tmp
+    emptyDir: {}
+  - name: snapshot
+    persistentVolumeClaim:
+      claimName: card-snapshot

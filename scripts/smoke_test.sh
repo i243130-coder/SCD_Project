@@ -14,7 +14,7 @@ for d in gateway profile orchestrator tools kb analyst ideation validators score
   kubectl -n "$NS" exec "deploy/$d" -- python -c "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://localhost:8000/ready',timeout=5).status==200 else 1)"
   echo "ready: $d"
 done
-EMAIL="smoke-$(date +%s)@smoke.invalid"
+EMAIL="smoke-$(date +%s)@example.com"
 PW="smoke-$(openssl rand -hex 8)"
 json() { python3 -c "import sys,json;print(json.load(sys.stdin)$1)"; }
 TOKEN=$(curl -sf -X POST "$BASE/auth/register" -H 'content-type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"$PW\"}" | json '["token"]')
