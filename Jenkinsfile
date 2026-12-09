@@ -1,5 +1,8 @@
 // Delivery pipeline (§21): checkout -> build & tag by SHA -> push -> deploy to the test cluster -> smoke test
-// -> (nightly) full evaluation vs baseline. Any failing stage stops the pipeline; on failure unhealthy rollouts are undone.
+// -> (nightly) full evaluation vs baseline. Any failing stage stops the pipeline; a failed deploy or smoke test
+// puts every service back on the last release that passed the smoke test.
+def phase = 'before deploy'
+
 pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds(); timeout(time: 60, unit: 'MINUTES') }
@@ -24,6 +27,7 @@ pipeline {
     stage('Deploy') {
       steps {
         withCredentials([file(credentialsId: 'kubeconfig-test', variable: 'KUBECONFIG')]) {
+          script { phase = 'deploying' }
           sh './scripts/deploy.sh $TAG'          // kubectl rollout status --timeout=180s fails the stage
         }
       }
@@ -31,7 +35,8 @@ pipeline {
     stage('Smoke') {
       steps {
         withCredentials([file(credentialsId: 'kubeconfig-test', variable: 'KUBECONFIG')]) {
-          sh './scripts/smoke_test.sh'
+          sh './scripts/smoke_test.sh && bash scripts/mark_good.sh $TAG'
+          script { phase = 'deployed' }
         }
       }
     }
@@ -51,9 +56,18 @@ pipeline {
   }
   post {
     failure {
-      echo 'Pipeline failed, nothing promoted'
-      withCredentials([file(credentialsId: 'kubeconfig-test', variable: 'KUBECONFIG')]) {
-        sh './scripts/rollback_if_needed.sh || true'
+      script {
+        if (phase == 'deploying') {
+          withCredentials([file(credentialsId: 'kubeconfig-test', variable: 'KUBECONFIG')]) {
+            def rc = sh(script: './scripts/rollback_if_needed.sh', returnStatus: true)
+            echo rc == 0 ? 'Release failed: every service was put back on the last good release'
+                         : 'Release failed and was NOT fully rolled back: check the cluster by hand'
+          }
+        } else if (phase == 'deployed') {
+          echo 'The release passed its smoke test and stays deployed; the evaluation failed'
+        } else {
+          echo 'Failed before the deploy stage: the cluster was not changed'
+        }
       }
     }
   }
