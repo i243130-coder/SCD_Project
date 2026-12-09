@@ -85,3 +85,55 @@ async def test_startup_sweep_survives_profile_outage_and_bad_rows(fresh, monkeyp
 
     monkeypatch.setattr(main, "_profile_get", rows)
     assert await main.resume_unfinished_runs() == 1 and "run_r" in main.MACHINES
+
+
+async def test_a_resume_during_the_pausing_step_does_not_start_a_second_loop():
+    """The answer endpoint sees WAITING_ANSWER as soon as the state is set, while the loop is still saving that step.
+    Resuming then must not run the rest of the machine twice (it did: doubled searches and approval prompts)."""
+    import enum
+
+    from src.machines.base import StateMachine
+
+    class S(enum.Enum):
+        A = 1
+        WAITING_ANSWER = 2
+        B = 3
+        DONE = 4
+
+    calls: list[str] = []
+    saving, release = asyncio.Event(), asyncio.Event()
+
+    async def a() -> S:
+        return S.WAITING_ANSWER
+
+    async def b() -> S:
+        calls.append("B")
+        await asyncio.sleep(0.05)  # a real step waits on other services
+        return S.DONE
+
+    async def persist(state: str, _ctx) -> None:
+        if state == "WAITING_ANSWER":
+            saving.set()
+            await release.wait()
+
+    async def emit(*_):
+        return None
+
+    m = StateMachine(
+        S.A,
+        ValidateContext(run_id="r", user_id="u", idea_text="x"),
+        {S.A: a, S.B: b},
+        emit=emit,
+        persist=persist,
+        tracer=Tracer("r", send=False, echo=False),
+    )
+    first = asyncio.create_task(m.run())
+    await saving.wait()  # the state is WAITING_ANSWER, the loop is still saving it
+    assert m.paused
+    m.resume_to(S.B)  # what /answer does
+    second = asyncio.create_task(m.run())
+    await asyncio.sleep(0)
+    release.set()
+    assert await first == S.DONE
+    await second
+    assert calls == ["B"]

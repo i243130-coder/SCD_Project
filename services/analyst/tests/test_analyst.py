@@ -74,6 +74,12 @@ def test_gaps_are_product_needs():
         assert product_need(s) is None
     for s in ("Frustrated", "Is there a way to do this for cheap?", "And I'm struggling with defining logical"):
         assert product_need(s) is None
+    # the object is in an earlier sentence: "Tool to report them" was offered as a Discover idea
+    for s in ("Is there a tool to report them?", "I need a tool to manage those for them"):
+        assert product_need(s) is None
+    assert (
+        product_need("Is there an app to track their daily water intake?")["need"] == "track their daily water intake"
+    )
 
 
 def test_niche_words_match_whole_words():

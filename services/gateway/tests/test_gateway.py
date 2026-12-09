@@ -107,6 +107,25 @@ async def test_sse_stream_replays_history_and_live_events():
     assert "result" in out[1]
 
 
+async def test_sse_does_not_send_an_event_twice_when_it_is_published_while_the_history_is_read():
+    """The stream subscribes, then reads the history: an event published in between is in both."""
+    r = fakeredis.aioredis.FakeRedis()
+    main.app.state.redis = r
+    first = json.dumps({"type": "state", "ts": "t1", "payload": {"to": "EVIDENCE"}})
+    final = json.dumps({"type": "result", "ts": "t2", "payload": {}})
+    await r.rpush("runlog:run_d", first)
+    real_lrange = r.lrange
+
+    async def lrange_after_a_publish(*a):
+        await r.publish("run:run_d", first)  # the orchestrator published it just before the history was read
+        await r.publish("run:run_d", final)
+        return await real_lrange(*a)
+
+    r.lrange = lrange_after_a_publish
+    out = [chunk async for chunk in main.event_stream("run_d", None)]
+    assert [json.loads(o.removeprefix("data: "))["ts"] for o in out] == ["t1", "t2"]
+
+
 def test_compare_six_rows(env):
     c, mock = env
 

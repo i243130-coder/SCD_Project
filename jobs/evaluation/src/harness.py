@@ -146,7 +146,10 @@ def run_system(
                     default=None,
                 ),
                 "evidence_ok": done and evidence_real(c, h, cited),
-                "tools_ok": done and tools_used(c, h, rid),
+                # a verdict served from the cache has no scorer steps in this run's trace (the run that made it
+                # had them): checking it would fail every idea evaluated twice within the cache's lifetime
+                "tools_ok": done and (bool(v.get("cache_hit")) or tools_used(c, h, rid)),
+                "cache_hit": bool(v.get("cache_hit")),
                 "budget_ok": done and budget_kept(run.get("budget", {})),
                 "cost_usd": run.get("budget", {}).get("cost_usd"),
                 "state": run.get("state"),

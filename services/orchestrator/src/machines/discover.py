@@ -29,6 +29,8 @@ REQUEST = re.compile(
     r"looking for an? (tool|app)|hard to)\b",
     re.I,
 )
+# the author already built it ("Show HN: ...", "I built X because I was frustrated with ..."): not an open request
+BUILT_IT = re.compile(r"^\s*(show|launch) hn\b|\b(i|we)(['’]ve| have)? (just )?(built|made|created|launched)\b", re.I)
 RANK_ORDER = {
     ("GO", "STABLE"): 0,
     ("GO", "BORDERLINE"): 1,
@@ -249,8 +251,10 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
             return []
         gaps = []
         for e in found:
+            if BUILT_IT.search(e.quote[:200]):
+                continue
             asked = next((s for s in re.split(r"(?<=[.!?])\s+|\n+", e.quote) if REQUEST.search(s)), None)
-            if asked:
+            if asked and not BUILT_IT.search(asked):
                 gaps.append(
                     {
                         "id": f"gap_{e.evidence_id}",

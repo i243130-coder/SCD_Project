@@ -51,18 +51,22 @@ class Tracer:
         return rec
 
     async def flush(self) -> None:
-        """Send the records written since the last flush (a run flushes at every pause and at its end)."""
-        batch = self.records[self._sent :]
+        """Send the records written since the last flush (a run flushes at every pause and at its end).
+        The batch is claimed before the request: Discover's child runs share one tracer and finish together, and two
+        flushes waiting on the same request used to send the same records twice."""
+        start = self._sent
+        batch = self.records[start:]
         if not self.send or not batch:
             return
+        self._sent = start + len(batch)
         url = f"{get_settings().agentops_url}/trace"
         try:
             async with httpx.AsyncClient() as c:
                 body = [r.model_dump(mode="json") for r in batch]
                 (await c.post(url, json=body, headers=internal_headers(self.run_id), timeout=10)).raise_for_status()
-            self._sent += len(batch)
-        except Exception:  # tracing must never break a run
-            pass
+        except Exception:  # tracing must never break a run; the next flush sends this batch again
+            if self._sent == start + len(batch):
+                self._sent = start
 
 
 def _s(v: Any) -> str:

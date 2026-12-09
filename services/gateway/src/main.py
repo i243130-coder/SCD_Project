@@ -347,9 +347,14 @@ async def event_stream(
     pubsub = r.pubsub()
     await pubsub.subscribe(f"run:{run_id}")
     sent = 0
+    # subscribed before reading the history, so an event published in between arrives twice: once is enough
+    # (the orchestrator writes the same string to both; its timestamp makes every event's string unique)
+    replayed: set[str] = set()
     try:
         for raw in await r.lrange(f"runlog:{run_id}", 0, -1):
-            yield f"data: {raw.decode() if isinstance(raw, bytes) else raw}\n\n"
+            text = raw.decode() if isinstance(raw, bytes) else raw
+            replayed.add(text)
+            yield f"data: {text}\n\n"
             sent += 1
             if _is_final(raw) or (max_events and sent >= max_events):
                 return  # a finished run's stream ends after its history
@@ -360,6 +365,9 @@ async def event_stream(
             msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
             if msg and msg.get("type") == "message":
                 data = msg["data"].decode() if isinstance(msg["data"], bytes) else msg["data"]
+                if data in replayed:
+                    replayed.discard(data)
+                    continue
                 yield f"data: {data}\n\n"
                 sent += 1
                 if _is_final(data):  # `error` ends the stream too (it used to hang on heartbeats)

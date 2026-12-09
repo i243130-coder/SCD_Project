@@ -38,7 +38,11 @@ WISH = re.compile(
     r"\bi wish (?:there (?:was|were)|i had) an? (?P<need>(?:[\w-]+ ){2,5}(?:tool|app|service|website|extension))\b",
     re.I,
 )
-VAGUE = set("can could would will that the and for help use make with this any some get more better easier our".split())
+# pronouns point to an earlier sentence ("is there a tool to report them?"): the need is not in this one
+VAGUE = set(
+    "can could would will that the and for help use make with this any some get more better easier our "
+    "them they their theirs its these those".split()
+)
 # not a product need: hiring, support cases, questions about one site, pointers to an earlier sentence
 NOT_A_NEED = re.compile(
     r"\b(intern|engineer|my (claims?|comment|post)|(get )?in contact|get a human|solve this|do (this|that|it)"
