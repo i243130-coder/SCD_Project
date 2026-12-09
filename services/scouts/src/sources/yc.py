@@ -1,5 +1,6 @@
-"""YC companies from a public open dataset (TODO(human): confirm the dataset's licence/terms in a decision record;
-the URL is configured with YC_DATASET_URL and must be on M5's allow-list)."""
+"""YC companies from the unofficial yc-oss/api mirror of YC's public directory (no licence; see decision record
+0007-yc-source.md, Status: Proposed). The URL is configured with YC_DATASET_URL and its host must be on M5's allow-list
+(`yc-oss.github.io`). ycombinator.com's robots.txt disallows `/companies?*`, so we never fetch the directory itself."""
 
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ class YC(Source):
     async def fetch_since(
         self, cursor: str | None, query: str | None = None, max_pages: int = 1
     ) -> tuple[list[RawItem], str | None]:
-        url = os.environ.get("YC_DATASET_URL", "https://www.ycombinator.com/companies/export.json")
+        url = os.environ.get("YC_DATASET_URL", "https://yc-oss.github.io/api/companies/all.json")
         rows: list[dict] = []
         for u in [u.strip() for u in url.split(",") if u.strip()]:  # one or more dataset files (e.g. per-batch JSON)
             data = await self.fetch(u)
