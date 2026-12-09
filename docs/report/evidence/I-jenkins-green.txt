@@ -1,0 +1,67 @@
+# I: Jenkins job idea-validator, build 15, GREEN (result SUCCESS), console saved 2026-12-09 19:20:17 +0500
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# Source: throwaway clone iv-jenkins-src, branch main at 9645f4e = feat/finish-agent-tasks 5235b0e + the uncommitted bug fixes
+# listed in the report (copied into the clone as separate commits). Image tag 9645f4e. Triggered by pollSCM (every 2 min).
+# Earlier green builds on the way: 11 (0b83d98), 12 (9186a22), 14 (9186a22 again, after the red build 13).
+# No LLM key on this machine: rule/template backends. Fetched with: curl -u admin:*** http://localhost:8081/job/idea-validator/15/consoleText
+# Stages: Checkout -> Build (16 images, one at a time) -> Push -> Deploy (kubectl rollout status) -> Smoke (+ mark_good). Eval runs only on the nightly timer.
+# Console trimmed to stage markers, image builds, rollout and smoke lines (full console 1899 lines; credentials are masked **** by Jenkins):
+Started by an SCM change
+[Pipeline] { (Declarative: Checkout SCM)
+[Pipeline] { (Checkout)
+[Pipeline] { (Build)
+[2026-12-09T14:18:14.052Z] + ./scripts/build_images.sh 9645f4e
+[2026-12-09T14:18:14.052Z] ==> gateway
+[2026-12-09T14:18:15.358Z] ==> ui
+[2026-12-09T14:18:16.662Z] ==> profile
+[2026-12-09T14:18:17.718Z] ==> orchestrator
+[2026-12-09T14:18:18.772Z] ==> scouts
+[2026-12-09T14:18:20.189Z] ==> tools
+[2026-12-09T14:18:21.545Z] ==> kb
+[2026-12-09T14:18:22.604Z] ==> analyst
+[2026-12-09T14:18:23.657Z] ==> ideation
+[2026-12-09T14:18:24.962Z] ==> validators
+[2026-12-09T14:18:26.282Z] ==> scorer
+[2026-12-09T14:18:27.340Z] ==> verdict
+[2026-12-09T14:18:28.645Z] ==> critic
+[2026-12-09T14:18:29.700Z] ==> agentops
+[2026-12-09T14:18:31.004Z] ==> ingestion
+[2026-12-09T14:18:32.058Z] ==> evaluation
+[Pipeline] { (Push)
+[2026-12-09T14:18:36.089Z] + ./scripts/push_images.sh 9645f4e
+[Pipeline] { (Deploy)
+[2026-12-09T14:18:52.407Z] + ./scripts/deploy.sh 9645f4e
+[2026-12-09T14:19:30.737Z] deployment "gateway" successfully rolled out
+[2026-12-09T14:19:30.737Z] deployment "ui" successfully rolled out
+[2026-12-09T14:19:30.737Z] deployment "profile" successfully rolled out
+[2026-12-09T14:19:30.737Z] deployment "orchestrator" successfully rolled out
+[2026-12-09T14:19:30.737Z] deployment "tools" successfully rolled out
+[2026-12-09T14:19:30.737Z] deployment "scouts" successfully rolled out
+[2026-12-09T14:19:30.737Z] deployment "kb" successfully rolled out
+[2026-12-09T14:19:32.600Z] deployment "analyst" successfully rolled out
+[2026-12-09T14:19:32.600Z] deployment "ideation" successfully rolled out
+[2026-12-09T14:19:32.600Z] deployment "validators" successfully rolled out
+[2026-12-09T14:19:32.600Z] deployment "scorer" successfully rolled out
+[2026-12-09T14:19:32.851Z] deployment "verdict" successfully rolled out
+[2026-12-09T14:19:32.851Z] deployment "critic" successfully rolled out
+[2026-12-09T14:19:33.102Z] deployment "agentops" successfully rolled out
+[Pipeline] { (Smoke)
+[2026-12-09T14:19:33.854Z] + ./scripts/smoke_test.sh
+[2026-12-09T14:19:37.980Z] ready: gateway
+[2026-12-09T14:19:39.325Z] ready: profile
+[2026-12-09T14:19:39.877Z] ready: orchestrator
+[2026-12-09T14:19:41.221Z] ready: tools
+[2026-12-09T14:19:41.773Z] ready: kb
+[2026-12-09T14:19:42.685Z] ready: analyst
+[2026-12-09T14:19:44.033Z] ready: ideation
+[2026-12-09T14:19:46.413Z] ready: validators
+[2026-12-09T14:19:46.965Z] ready: scorer
+[2026-12-09T14:19:48.310Z] ready: verdict
+[2026-12-09T14:19:49.654Z] ready: critic
+[2026-12-09T14:19:50.999Z] ready: agentops
+[2026-12-09T14:19:57.484Z] smoke ok: run_800af04e53
+[2026-12-09T14:19:57.484Z] + bash scripts/mark_good.sh 9645f4e
+[2026-12-09T14:19:57.484Z] last good release: 9645f4e
+[Pipeline] { (Eval)
+Stage "Eval" skipped due to when conditional
+Finished: SUCCESS

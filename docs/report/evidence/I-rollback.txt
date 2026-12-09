@@ -1,0 +1,151 @@
+# I: rolling update to a bad release and rollback to the last good release
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:33:12 +0500   last good release (ConfigMap last-good-release, written by mark_good.sh after smoke): 9645f4e
+# bad tag: bad-1796826792 (no such image in the registry -> ImagePullBackOff; the new pods never become Ready)
+# No LLM key on this machine: rule/template backends.
+
+== before
+agentops=agentops:9645f4e analyst=analyst:9645f4e critic=critic:9645f4e gateway=gateway:9645f4e ideation=ideation:9645f4e kb=kb:9645f4e orchestrator=orchestrator:9645f4e profile=profile:9645f4e scorer=scorer:9645f4e scouts=scouts:9645f4e tools=tools:9645f4e ui=ui:9645f4e validators=validators:9645f4e verdict=verdict:9645f4e
+
+== deploy the bad tag (rolling update, maxUnavailable 0) with ROLLOUT_TIMEOUT=60s
+$ ROLLOUT_TIMEOUT=60s bash scripts/deploy.sh bad-1796826792
+19:33:23 users during the bad rollout: /api/health 200, UI 200
+19:33:34 users during the bad rollout: /api/health 200, UI 200
+19:33:44 users during the bad rollout: /api/health 200, UI 200
+19:33:55 users during the bad rollout: /api/health 200, UI 200
+19:34:06 users during the bad rollout: /api/health 200, UI 200
+19:34:16 users during the bad rollout: /api/health 200, UI 200
+Waiting for deployment "gateway" rollout to finish: 1 out of 2 new replicas have been updated...
+error: timed out waiting for the condition
+[deploy.sh exit 1]
+19:34:27 users during the bad rollout: /api/health 200, UI 200
+19:34:38 users during the bad rollout: /api/health 200, UI 200
+19:34:48 users during the bad rollout: /api/health 200, UI 200
+19:34:59 users during the bad rollout: /api/health 200, UI 200
+19:35:09 users during the bad rollout: /api/health 200, UI 200
+19:35:20 users during the bad rollout: /api/health 200, UI 200
+
+$ kubectl -n idea-validator get pods -l app=gateway
+NAME                       READY   STATUS         RESTARTS   AGE
+gateway-7867db4754-dk8ql   1/1     Running        0          16m
+gateway-7867db4754-ghbnq   1/1     Running        0          16m
+gateway-7cd6d49ccd-rcfj4   0/1     ErrImagePull   0          118s
+[exit 0]
+== images now
+agentops=agentops:bad-1796826792 analyst=analyst:bad-1796826792 critic=critic:bad-1796826792 gateway=gateway:bad-1796826792 ideation=ideation:bad-1796826792 kb=kb:bad-1796826792 orchestrator=orchestrator:bad-1796826792 profile=profile:bad-1796826792 scorer=scorer:bad-1796826792 scouts=scouts:bad-1796826792 tools=tools:bad-1796826792 ui=ui:bad-1796826792 validators=validators:bad-1796826792 verdict=verdict:bad-1796826792
+
+== rollback
+$ bash scripts/rollback_if_needed.sh
+restoring release 9645f4e for all services
+namespace/idea-validator unchanged
+configmap/budgets unchanged
+configmap/common-config unchanged
+configmap/model-config unchanged
+configmap/service-urls unchanged
+configmap/tools-allowlist unchanged
+configmap/verdict-config unchanged
+service/agentops unchanged
+service/analyst unchanged
+service/critic unchanged
+service/gateway unchanged
+service/ideation unchanged
+service/kb unchanged
+service/orchestrator unchanged
+service/postgres unchanged
+service/profile unchanged
+service/qdrant unchanged
+service/redis unchanged
+service/scorer unchanged
+service/scouts unchanged
+service/tools unchanged
+service/ui unchanged
+service/validators unchanged
+service/verdict unchanged
+persistentvolumeclaim/agentops-traces unchanged
+persistentvolumeclaim/card-snapshot unchanged
+persistentvolumeclaim/scorer-models unchanged
+persistentvolumeclaim/scout-raw unchanged
+deployment.apps/agentops configured
+deployment.apps/analyst configured
+deployment.apps/critic configured
+deployment.apps/gateway configured
+deployment.apps/ideation configured
+deployment.apps/kb configured
+deployment.apps/orchestrator configured
+deployment.apps/profile configured
+deployment.apps/scorer configured
+deployment.apps/scouts configured
+deployment.apps/tools configured
+deployment.apps/ui configured
+deployment.apps/validators configured
+deployment.apps/verdict configured
+statefulset.apps/postgres configured
+statefulset.apps/qdrant configured
+statefulset.apps/redis configured
+cronjob.batch/ingestion configured
+cronjob.batch/scout-github configured
+cronjob.batch/scout-hn configured
+cronjob.batch/scout-producthunt configured
+cronjob.batch/scout-yc configured
+horizontalpodautoscaler.autoscaling/gateway unchanged
+ingress.networking.k8s.io/idea-validator unchanged
+networkpolicy.networking.k8s.io/allow-dns unchanged
+networkpolicy.networking.k8s.io/allow-ingress-to-gateway unchanged
+networkpolicy.networking.k8s.io/allow-intra-namespace unchanged
+networkpolicy.networking.k8s.io/allow-prometheus-scrape unchanged
+networkpolicy.networking.k8s.io/allow-tools-internet unchanged
+networkpolicy.networking.k8s.io/allow-ui-to-gateway configured
+networkpolicy.networking.k8s.io/default-deny unchanged
+deployment "gateway" successfully rolled out
+deployment "ui" successfully rolled out
+deployment "profile" successfully rolled out
+Waiting for deployment "orchestrator" rollout to finish: 0 of 1 updated replicas are available...
+deployment "orchestrator" successfully rolled out
+deployment "tools" successfully rolled out
+deployment "scouts" successfully rolled out
+deployment "kb" successfully rolled out
+deployment "analyst" successfully rolled out
+deployment "ideation" successfully rolled out
+deployment "validators" successfully rolled out
+deployment "scorer" successfully rolled out
+deployment "verdict" successfully rolled out
+deployment "critic" successfully rolled out
+deployment "agentops" successfully rolled out
+all services are back on 9645f4e
+[exit 0]
+
+== after
+agentops=agentops:9645f4e analyst=analyst:9645f4e critic=critic:9645f4e gateway=gateway:9645f4e ideation=ideation:9645f4e kb=kb:9645f4e orchestrator=orchestrator:9645f4e profile=profile:9645f4e scorer=scorer:9645f4e scouts=scouts:9645f4e tools=tools:9645f4e ui=ui:9645f4e validators=validators:9645f4e verdict=verdict:9645f4e
+$ kubectl -n idea-validator get pods
+NAME                               READY   STATUS      RESTARTS       AGE
+agentops-8f5fb9b5d-65d8v           1/1     Running     0              16m
+analyst-7cb7d47c58-2cf2z           1/1     Running     0              16m
+critic-675fc96fb8-9czbv            1/1     Running     0              16m
+eval-job-mh5rp                     0/1     Error       0              4m51s
+gateway-7867db4754-dk8ql           1/1     Running     0              16m
+gateway-7867db4754-ghbnq           1/1     Running     0              16m
+ideation-75d85cbfdf-mg6d6          1/1     Running     0              16m
+ingestion-demo-1796824318-78rlk    0/1     Completed   0              43m
+ingestion-demo-1796826062-d2kdk    0/1     Completed   0              14m
+ingestion-demo-1796826121-9jgpk    0/1     Completed   0              13m
+kb-795996549-vhk4v                 1/1     Running     0              16m
+orchestrator-5d4886f7c4-mshmv      1/1     Running     0              20s
+postgres-0                         1/1     Running     1 (157m ago)   18h
+profile-594c4467cc-psj5t           1/1     Running     0              16m
+publish-snapshot-d7cl6             0/1     Completed   0              18h
+qdrant-0                           1/1     Running     1 (157m ago)   18h
+redis-0                            1/1     Running     1 (157m ago)   18h
+scorer-dd6b75598-pcp4k             1/1     Running     0              16m
+scout-github-29946330-chlks        0/1     Completed   0              156m
+scout-hn-demo-1796823886-66zrb     0/1     Completed   0              51m
+scout-hn-demo-1796824241-wr2zt     0/1     Completed   0              45m
+scout-hn-demo-1796826023-2psrc     0/1     Completed   0              15m
+scout-producthunt-29946360-6b9lp   0/1     Completed   0              156m
+scouts-5bb568d698-qx5qn            1/1     Running     0              16m
+tools-5dcb5949bb-d2btt             1/1     Running     0              16m
+ui-6cdbfc6dc-lhv7k                 1/1     Running     0              16m
+validators-5f67c44456-kf47f        1/1     Running     0              16m
+verdict-76dc666cd6-c4b4m           1/1     Running     0              16m
+verdict-76dc666cd6-s595z           1/1     Running     0              16m
+[exit 0]
+workloads still on bad-1796826792: 0

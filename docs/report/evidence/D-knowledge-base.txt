@@ -1,0 +1,196 @@
+# D: knowledge base counts/freshness, hybrid search + filters, card links, niches + monthly series, gaps
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:21:00 +0500   image tag: 9645f4e   cluster: kind-iv, namespace idea-validator
+# No LLM key on this machine: scorer = rule backend, M8 ideation = templates, critic = rules.
+# command: python scen_d.py  (internal calls: kubectl port-forward + X-Internal-Token read from the Secret, never printed)
+
+== 1. counts per source, freshness and coverage (M6 /stats)
+$ GET http://kb:8000/stats
+  -> 200 total_cards=18200 total_chunks=19948
+  per source (count, freshness = newest fetch + share fetched in the last 30 days):
+    hackernews  cards=12344  newest_fetched_at=2026-12-09T13:51:10 pct_last_30d=100.0
+    yc          cards=672    newest_fetched_at=2026-12-09T12:39:26 pct_last_30d=100.0
+    github      cards=5184   newest_fetched_at=2026-12-09T13:42:46 pct_last_30d=100.0
+  coverage: 1225 card niche tags (from GitHub topics / YC industries); 12582 cards have none. Largest tags and the platforms covering them:
+    unassigned             cards=12582  platforms=['github', 'hackernews', 'yc']
+    ai                     cards=641    platforms=['github']
+    ai-agents              cards=466    platforms=['github']
+    agent                  cards=315    platforms=['github']
+    automation             cards=258    platforms=['github']
+    agent-skills           cards=256    platforms=['github']
+    ai-agent               cards=164    platforms=['github']
+    agents                 cards=134    platforms=['github']
+    agentic-ai             cards=120    platforms=['github']
+    cli                    cards=61     platforms=['github']
+    agent-orchestration    cards=61     platforms=['github']
+    android                cards=57     platforms=['github']
+
+== 1b. ingestion is idempotent: run the ingestion CronJob twice; the second run adds 0 cards
+$ kubectl -n idea-validator create job ingestion-demo-1796826062 --from=cronjob/ingestion
+job.batch/ingestion-demo-1796826062 created
+$ kubectl -n idea-validator wait --for=condition=complete job/ingestion-demo-1796826062 --timeout=900s
+job.batch/ingestion-demo-1796826062 condition met
+$ kubectl -n idea-validator get job ingestion-demo-1796826062
+NAME                        STATUS     COMPLETIONS   DURATION   AGE
+ingestion-demo-1796826062   Complete   1/1           58s        58s
+$ kubectl -n idea-validator logs job/ingestion-demo-1796826062 --all-containers --tail=40
+{"cards_written": 15, "cards_unchanged": 18200, "chunks_written": 18, "chunks_deleted": 0, "cards_removed": 0, "forced": false, "totals": {"cards": 18215, "card_sources": 18328, "chunks": 19966, "ingestion_runs": 15, "qdrant_points": 19966}, "notified": {"kb_reload": "200", "analyst_recompute": "200", "drift_report": "200"}}
+{"added": 15, "updated": 0, "dropped": 1378, "merged": 0, "invalid": 0, "duplicate_raw": 394, "spam": 16, "spam_by_rule": {"virtual_card_ad": 15, "cracked_app": 1}, "added_per_source": {"hackernews": 15}, "total_cards": 18215, "finished_at": "2026-12-09T14:21:16.961073+00:00"}
+| Source | Cards |
+|---|---|
+| github | 5184 |
+| hackernews | 12359 |
+| yc | 672 |
+| **total** | **18215** |
+
+Cards seen on 2+ platforms: 105
+$ kubectl -n idea-validator create job ingestion-demo-1796826121 --from=cronjob/ingestion
+job.batch/ingestion-demo-1796826121 created
+$ kubectl -n idea-validator wait --for=condition=complete job/ingestion-demo-1796826121 --timeout=900s
+job.batch/ingestion-demo-1796826121 condition met
+$ kubectl -n idea-validator get job ingestion-demo-1796826121
+NAME                        STATUS     COMPLETIONS   DURATION   AGE
+ingestion-demo-1796826121   Complete   1/1           63s        64s
+$ kubectl -n idea-validator logs job/ingestion-demo-1796826121 --all-containers --tail=40
+{"added": 0, "updated": 0, "dropped": 1393, "merged": 0, "invalid": 0, "duplicate_raw": 394, "spam": 16, "spam_by_rule": {"virtual_card_ad": 15, "cracked_app": 1}, "added_per_source": {}, "total_cards": 18215, "finished_at": "2026-12-09T14:22:13.317278+00:00"}
+| Source | Cards |
+|---|---|
+| github | 5184 |
+| hackernews | 12359 |
+| yc | 672 |
+| **total** | **18215** |
+
+Cards seen on 2+ platforms: 105
+{"cards_written": 0, "cards_unchanged": 18215, "chunks_written": 0, "chunks_deleted": 0, "cards_removed": 0, "forced": false, "totals": {"cards": 18215, "card_sources": 18328, "chunks": 19966, "ingestion_runs": 16, "qdrant_points": 19966}, "notified": {"kb_reload": "200", "analyst_recompute": "200", "drift_report": "200"}}
+
+== 2. hybrid search (BM25 + vector, RRF fusion, rerank) and filters
+$ POST http://kb:8000/search  body={"query": "send automatic payment reminders for unpaid invoices", "k": 5, "mode": "bm25"}
+  -> 200 mode=bm25
+    card_e0f1c359#c0       hackernews  published=2025-11-04 'Show HN: AI Invoicing with Jinna – Create, Send and Chase to Get Paid Faster. Hello Hacker'
+    card_c6247f81#c0       hackernews  published=2025-08-08 'Show HN: I made FiscalBud to send invoices fast and worldwide in 77 languages. hi! i built'
+    card_75d45efb#c0       hackernews  published=2026-02-20 'Unpaid – AI payment reminders that verify, escalate, and auto-reply.'
+    card_b91f0ee3#c0       github      published=2024-04-02 'next-14-saas-boilerplate. Professional Next 14 SaaS Boilerplate to develop your new produc'
+    card_e01592eb#c1       hackernews  published=2025-10-25 'Show HN: MailAI – Automate Any Workflow in Plain English with Gmail and Stripe'
+    cache_hit=False
+$ POST http://kb:8000/search  body={"query": "send automatic payment reminders for unpaid invoices", "k": 5, "mode": "vector"}
+  -> 200 mode=vector
+    card_b91f0ee3#c0       github      published=2024-04-02 'next-14-saas-boilerplate. Professional Next 14 SaaS Boilerplate to develop your new produc'
+    card_7cccefcf#c0       hackernews  published=2026-03-30 'Show HN: Building Community Maps. Another story of using AI assistance and resulting in a '
+    card_8b6db5ed#c0       github      published=2024-05-12 'albucore. A high-performance image processing library designed to optimize and extend the '
+    card_b8229dfd#c0       hackernews  published=2025-04-01 'Show HN: Melofi – A Lofi-powered focus app with productivity tools. Show HN: Melofi – A Lo'
+    card_4de2fe42#c0       github      published=2026-05-08 'raisfast. The fastest CMS, easiest to deploy raisfast. The fastest CMS, easiest to deploy.'
+    cache_hit=False
+$ POST http://kb:8000/search  body={"query": "send automatic payment reminders for unpaid invoices", "k": 5, "mode": "hybrid"}
+  -> 200 mode=hybrid
+    card_e0f1c359#c0       hackernews  published=2025-11-04 'Show HN: AI Invoicing with Jinna – Create, Send and Chase to Get Paid Faster. Hello Hacker'
+    card_c6247f81#c0       hackernews  published=2025-08-08 'Show HN: I made FiscalBud to send invoices fast and worldwide in 77 languages. hi! i built'
+    card_75d45efb#c0       hackernews  published=2026-02-20 'Unpaid – AI payment reminders that verify, escalate, and auto-reply.'
+    card_b91f0ee3#c0       github      published=2024-04-02 'next-14-saas-boilerplate. Professional Next 14 SaaS Boilerplate to develop your new produc'
+    card_e01592eb#c1       hackernews  published=2025-10-25 'Show HN: MailAI – Automate Any Workflow in Plain English with Gmail and Stripe'
+    cache_hit=False
+$ POST http://kb:8000/search  body={"query": "send automatic payment reminders for unpaid invoices", "k": 5, "mode": "hybrid_rerank"}
+  -> 200 mode=hybrid_rerank
+    card_c6247f81#c0       hackernews  published=2025-08-08 'Show HN: I made FiscalBud to send invoices fast and worldwide in 77 languages. hi! i built'
+    card_93afb5d0#c0       hackernews  published=2026-02-09 "Show HN: I built an invoicing SaaS with AI-generated invoice templates. Hey HN, I'm a solo"
+    card_4233b9fe#c0       hackernews  published=2025-11-22 'Smart Billing Automations Workbass automates important billing tasks so you never miss a p'
+    card_75d45efb#c0       hackernews  published=2026-02-20 'Unpaid – AI payment reminders that verify, escalate, and auto-reply.'
+    card_3e7e2a62#c0       hackernews  published=2025-04-07 'Show HN: Billdrip – Invoice scheduling with payment links and reminders. I built a web app'
+    cache_hit=False
+$ POST http://kb:8000/search  body={"query": "send automatic payment reminders for unpaid invoices", "k": 5, "filters": {"source": ["github"]}}
+  -> 200 filter source=github
+    card_d5ada9ba#c0       github      published=2026-06-10 'adamant-payment. Universal crypto-first platform for payments, subscriptions and software '
+    card_91291a8d#c0       github      published=2026-02-04 'SBETS. Current expense trackers have 80% abandonment because they require manual entry'
+    card_a421693b#c0       github      published=2025-10-16 'pacioli. CLI tool for generating professional invoices, quotations, and receipts as PDF fi'
+    card_b203de74#c0       github      published=2025-06-27 'invoicerr. Invoicerr is a freelance-focused invoicing app that lets you create quotes, gen'
+    card_f40fa35c#c0       github      published=2026-06-10 'inkvoice. Self-hostable open-source invoicing for freelancers & small teams; invoices, onl'
+    cache_hit=False
+$ POST http://kb:8000/search  body={"query": "send automatic payment reminders for unpaid invoices", "k": 5, "filters": {"date_from": "2025-06-01", "date_to": "2025-12-31"}}
+  -> 200 filter date 2025-06-01..2025-12-31
+    card_c6247f81#c0       hackernews  published=2025-08-08 'Show HN: I made FiscalBud to send invoices fast and worldwide in 77 languages. hi! i built'
+    card_4233b9fe#c0       hackernews  published=2025-11-22 'Smart Billing Automations Workbass automates important billing tasks so you never miss a p'
+    card_f98203fa#c0       hackernews  published=2025-12-03 'Show HN: A $20/year invoicing tool for solo developers (simple, fast, no bloat). Hi HN! I '
+    card_e01592eb#c1       hackernews  published=2025-10-25 'Show HN: MailAI – Automate Any Workflow in Plain English with Gmail and Stripe'
+    card_e0f1c359#c0       hackernews  published=2025-11-04 'Show HN: AI Invoicing with Jinna – Create, Send and Chase to Get Paid Faster. Hello Hacker'
+    cache_hit=False
+
+== 3. niches with monthly series and rising/flat/saturated labels (M7)
+$ GET http://analyst:8000/niches
+  -> 200: 40 niches
+  rising: 18
+    n3                         agent / agents / code                         slope=0.1094 cards=2378 keywords=['agent', 'agents', 'code', 'productivity', 'claude']
+    n5                         productivity / health / time                  slope=0.1466 cards=1371 keywords=['productivity', 'health', 'time', 'tell', 'work']
+    n13                        education / learn / math                      slope=0.1396 cards=669 keywords=['education', 'learn', 'math', 'learning', 'science']
+    n33                        startup / founder / company                   slope=0.1088 cards=576 keywords=['startup', 'founder', 'company', 'startups', 'seeking']
+  saturated: 3
+    n7                         code / agents / agent                         slope=0.0096 cards=1410 keywords=['code', 'agents', 'agent', 'coding', 'claude']
+    n32                        teams / companies / agents                    slope=-0.0738 cards=849 keywords=['teams', 'companies', 'agents', 'data', 'productivity']
+    n10                        codex / claude / code                         slope=-0.0325 cards=483 keywords=['codex', 'claude', 'code', 'agents', 'agent']
+  flat: 19
+    n21                        hosted / self / docker                        slope=0.0292 cards=411 keywords=['hosted', 'self', 'docker', 'compose', 'agent']
+    n12                        agentic / agent / agents                      slope=-0.1274 cards=404 keywords=['agentic', 'agent', 'agents', 'coding', 'code']
+    n9                         fintech / financial / trading                 slope=-0.0276 cards=401 keywords=['fintech', 'financial', 'trading', 'stock', 'payments']
+    n26                        server / protocol / agents                    slope=-0.0176 cards=332 keywords=['server', 'protocol', 'agents', 'context', 'claude']
+$ GET http://analyst:8000/niches/n3/series
+  -> 200 agent / agents / code (rising): [{"month": "2026-01", "launches": 75, "mentions": 22}, {"month": "2026-02", "launches": 75, "mentions": 32}, {"month": "2026-03", "launches": 98, "mentions": 34}, {"month": "2026-04", "launches": 57, "mentions": 30}, {"month": "2026-05", "launches": 39, "mentions": 11}, {"month": "2026-06", "launches": 36, "mentions": 13}, {"month": "2026-07", "launches": 48, "mentions": 22}, {"month": "2026-08", "launches": 59, "mentions": 17}, {"month": "2026-09", "launches": 29, "mentions": 24}, {"month": "20
+$ GET http://analyst:8000/niches/n7/series
+  -> 200 code / agents / agent (saturated): [{"month": "2026-01", "launches": 8, "mentions": 84}, {"month": "2026-02", "launches": 9, "mentions": 142}, {"month": "2026-03", "launches": 11, "mentions": 111}, {"month": "2026-04", "launches": 5, "mentions": 25}, {"month": "2026-05", "launches": 5, "mentions": 17}, {"month": "2026-06", "launches": 10, "mentions": 20}, {"month": "2026-07", "launches": 4, "mentions": 32}, {"month": "2026-08", "launches": 7, "mentions": 23}, {"month": "2026-09", "launches": 4, "mentions": 31}, {"month": "2026-10
+$ GET http://analyst:8000/niches/n21/series
+  -> 200 hosted / self / docker (flat): [{"month": "2026-01", "launches": 11, "mentions": 4}, {"month": "2026-02", "launches": 14, "mentions": 13}, {"month": "2026-03", "launches": 15, "mentions": 11}, {"month": "2026-04", "launches": 2, "mentions": 7}, {"month": "2026-05", "launches": 10, "mentions": 3}, {"month": "2026-06", "launches": 10, "mentions": 2}, {"month": "2026-07", "launches": 9, "mentions": 4}, {"month": "2026-08", "launches": 11, "mentions": 5}, {"month": "2026-09", "launches": 7, "mentions": 5}, {"month": "2026-10", "l
+  (the KB niche filter uses the cards' own niche tags shown in section 1, not M7's computed niche ids)
+$ POST http://kb:8000/search  body={"query": "send automatic payment reminders for unpaid invoices", "k": 5, "filters": {"niche": ["SaaS"]}}
+  -> 200 filter niche=SaaS
+    card_12bd9b52#c0       yc          published=2025-09-21 'Patent Watch. AI for detecting patent infringements AI for detecting patent infringements.'
+    card_3e8fcd80#c0       yc          published=2025-08-16 'Char. The AI notepad & personal command center for Mac'
+    card_7792892a#c0       yc          published=2025-05-28 'Nimbic AI. Automatically write and update internal docs with every code commit..'
+    card_a74db2d2#c0       yc          published=2025-10-01 'Relaw. AI Legal OS AI Legal OS. Relaw powers leading AI-native law firms.'
+    card_cd9e424c#c0       yc          published=2025-02-26 'Ovlo. Founder led hiring for London startups Ovlo. Founder led hiring for London startups.'
+    cache_hit=False
+$ POST http://kb:8000/search  body={"query": "send automatic payment reminders for unpaid invoices", "k": 5}
+  -> 200 the same hybrid_rerank query again
+    card_c6247f81#c0       hackernews  published=2025-08-08 'Show HN: I made FiscalBud to send invoices fast and worldwide in 77 languages. hi! i built'
+    card_93afb5d0#c0       hackernews  published=2026-02-09 "Show HN: I built an invoicing SaaS with AI-generated invoice templates. Hey HN, I'm a solo"
+    card_4233b9fe#c0       hackernews  published=2025-11-22 'Smart Billing Automations Workbass automates important billing tasks so you never miss a p'
+    card_75d45efb#c0       hackernews  published=2026-02-20 'Unpaid – AI payment reminders that verify, escalate, and auto-reply.'
+    card_3e7e2a62#c0       hackernews  published=2025-04-07 'Show HN: Billdrip – Invoice scheduling with payment links and reminders. I built a web app'
+    cache_hit=True
+
+== 4. card ids link to their sources (M6 /evidence/links, the links on the verdict card)
+$ POST http://kb:8000/evidence/links  body={"ids": ["card_c6247f81#c0", "card_93afb5d0#c0", "card_4233b9fe#c0", "card_75d45efb#c0"]}
+{
+ "card_c6247f81#c0": {
+  "url": "https://apps.iridesk.com/fiscalbud",
+  "source": "hackernews",
+  "name": "Show HN: I made FiscalBud to send invoices fast and worldwide in 77 languages"
+ },
+ "card_93afb5d0#c0": {
+  "url": "https://www.invocrea.com/en",
+  "source": "hackernews",
+  "name": "Show HN: I built an invoicing SaaS with AI-generated invoice templates"
+ },
+ "card_4233b9fe#c0": {
+  "url": "https://news.ycombinator.com/item?id=46012153",
+  "source": "hackernews",
+  "name": "Workbass: Free Invoice-Generating Software for Modern Businesses"
+ },
+ "card_75d45efb#c0": {
+  "url": "https://news.ycombinator.com/item?id=47082761",
+  "source": "hackernews",
+  "name": "Unpaid – AI payment reminders that verify, escalate, and auto-reply"
+ }
+}
+
+== 5. gaps (unmet needs) per niche (M7 /gaps)
+$ GET http://analyst:8000/gaps
+  -> 200: 31 gaps in all niches
+    gap_16b2c54a           niche=n32 need='manage chores, bills, and guests' ev=['card_6ff2e879#c0']
+    gap_ec15fe18           niche=n32 need='manage their tasks effectively' ev=['card_e18dd684#c0']
+    gap_19a10bea           niche=n32 need='know what, if any, bossware is installed and what is being tracked' ev=['card_e9a5cba6#c0']
+    gap_e4d1bbb5           niche=n32 need='manage allotments' ev=['card_f8fdb29c#c0']
+    gap_e07dcbd4           niche=n39 need='runners/cyclers' ev=['card_8d8ce55e#c0']
+    gap_4d57f871           niche=n5 need='can publish a 1-2 page landing site with the ability to edit minimum text and flexibly add photos of partner c' ev=['card_3d4f0cc1#c0']
+    gap_3cbb3ff0           niche=n5 need='cognitive debt' ev=['card_ab4aa0a2#c0']
+    gap_4fd832ce           niche=n24 need='help them improve their productivity' ev=['card_dc3abe9a#c0']
+    gap_06222092           niche=n11 need='devs to share repositories in hopes of OSS contributors' ev=['card_141df0bd#c0']
+    gap_5a4e8863           niche=n3 need='handles from development to deployment' ev=['card_267fbdcb#c0']
+    gap_1c83a551           niche=n3 need='would monitor myself precisely' ev=['card_39d84dd0#c0']
+    gap_4b100782           niche=n3 need='can show me the entire tech stack of a company' ev=['card_424d6273#c0']

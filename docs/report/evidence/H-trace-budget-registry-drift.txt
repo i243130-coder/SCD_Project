@@ -1,0 +1,393 @@
+# H: trace, budget stop, registry versions, drift
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:22:33 +0500   image tag: 9645f4e   cluster: kind-iv, namespace idea-validator
+# No LLM key on this machine: scorer = rule backend, M8 ideation = templates, critic = rules.
+# command: python scen_h.py  (through http://127.0.0.1:8088/api)
+
+== 1. one trace: steps, tool calls, tokens, cost
+  POST /validate {"idea_text": "A browser extension that warns students when a lecture video they bookmarked is about to be removed"} -> run_id run_49f7142778
+  run: GO BORDERLINE score=70.0 conf=0.7899999999999998 v1 cache_hit=False 4.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 13 related cards on 2 platforms, 0 with complain
+    competition     3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 2 close products found, 0 of them funded. Closes
+    differentiation 3.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.2582, 0 complaints 
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 40 h of work for 360 available hours, skil
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evi
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest 
+    what would make GO, option 0: Add one component that teaches a skill you want (e.g. a small ML model) (raise learning by 1.5 (to 3.5)) -> GO 76.0
+    what would make GO, option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 2 (to 5)) -> GO 76.0
+    what would make GO, option 2: Target the group with the most documented complaints and validate with 5 of them first (raise demand_pain by 1 (to 3.5)) -> GO 73.0
+    sensitivity: {'runs': 14, 'flipped': 6, 'flips': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'PIVOT', 'score': 69.29411764705883}, {'perturbation': 'weight competition +20%', 'verdict': 'PIVOT', 'score': 69.64705882352942}, {'perturbation': 'weight feasibility -20%', 'verdict': 'PIVOT', 'score': 68.0}, {'perturbation': 'weight risk -20%', 'verdict': 'PIVOT', 'score': 69.33333333333334}, {'perturbat
+$ GET /runs/run_49f7142778/trace   summary:
+{
+ "run_id": "run_49f7142778",
+ "n_steps": 40,
+ "cost_usd": 0.0,
+ "cost_estimated_usd": 0.0,
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "latency_ms": 6317,
+ "cache_hits": 0,
+ "errors": 0,
+ "decisions": [
+  "INTAKE->CLARIFY_CHECK",
+  "CLARIFY_CHECK->EVIDENCE",
+  "EVIDENCE->SCORING",
+  "SCORING->VERDICT",
+  "VERDICT->CHALLENGE",
+  "CHALLENGE->STABILITY",
+  "STABILITY->CARD",
+  "CARD->DONE"
+ ]
+}
+  40 steps; kinds: {'tool_call': 21, 'llm_call': 9, 'decision': 10}
+  step  agent                  kind       tool        tokens in/out  cost $  est. $   ms  model      cache  output
+  #1   run_input              decision                   0/0      0.0     0.0         0            False '{"run_id": "run_49f7142778", "user_id": "u_ed42b96d3a8b", "kind": "val'
+  #2   input_rail             tool_call  input_rail      0/0      0.0     0.0        13            False '{"decision": "allow", "reason": "", "text": "A browser extension that '
+  #3   profile                tool_call  profile         0/0      0.0     0.0        20            False '{"user_id": "u_ed42b96d3a8b", "skills": ["python", "react", "javascrip'
+  #4   create_idea            tool_call  create_idea     0/0      0.0     0.0        25            False '{"id": "idea_9929215b74cf", "version": 1, "title": "A browser extensio'
+  #5   kb_snapshot            tool_call  kb_snapshot     0/0      0.0     0.0        24            False '8c8b1ff908'
+  #6   verdict_cache          tool_call  verdict_cache     0/0      0.0     0.0        10            False 'null'
+  #7   orchestrator           decision                   0/0      0.0     0.0         0            False 'CLARIFY_CHECK'
+  #8   extract_fields         llm_call   extract_fields     0/0      0.0     0.0         9            False '{"customer": null, "platform": "web", "scope": null, "core_features": '
+  #9   effort_estimate        tool_call                  0/0      0.0     0.0         0            False '27.0'
+  #10  effort_estimate        tool_call                  0/0      0.0     0.0         0            False '133.0'
+  #11  clarify_whatif         tool_call                  0/0      0.0     0.0         0            False '{"idea_id": "adhoc", "version": 1, "run_id": "adhoc", "verdict": "PIVO'
+  #12  clarify_whatif         tool_call                  0/0      0.0     0.0         0            False '{"idea_id": "adhoc", "version": 1, "run_id": "adhoc", "verdict": "PIVO'
+  #13  effort_estimate        tool_call                  0/0      0.0     0.0         0            False '40.0'
+  #14  effort_estimate        tool_call                  0/0      0.0     0.0         0            False '165.0'
+  #15  clarify_whatif         tool_call                  0/0      0.0     0.0         0            False '{"idea_id": "adhoc", "version": 1, "run_id": "adhoc", "verdict": "PIVO'
+  #16  clarify_whatif         tool_call                  0/0      0.0     0.0         0            False '{"idea_id": "adhoc", "version": 1, "run_id": "adhoc", "verdict": "PIVO'
+  #17  orchestrator           decision                   0/0      0.0     0.0         0            False 'EVIDENCE'
+  #18  kb_search              tool_call  kb_search       0/0      0.0     0.0       635            False '[]'
+  #19  kb_search              tool_call  kb_search       0/0      0.0     0.0       700            False '[{"evidence_id": "card_1eae0bab#c0", "card_id": "card_1eae0bab", "quot'
+  #20  kb_search              tool_call  kb_search       0/0      0.0     0.0       726            False '[{"evidence_id": "card_f5713194#c0", "card_id": "card_f5713194", "quot'
+  #21  kb_search              tool_call  kb_search       0/0      0.0     0.0       809            False '[{"evidence_id": "card_1eae0bab#c0", "card_id": "card_1eae0bab", "quot'
+  #22  orchestrator           decision                   0/0      0.0     0.0         0            False 'SCORING'
+  #23  analyst_niches         tool_call  analyst_niches     0/0      0.0     0.0        92            False '[{"id": "n3", "name": "agent / agents / code", "keywords": ["agent", "'
+  #24  analyst_gaps           tool_call  analyst_gaps     0/0      0.0     0.0        18            False '[{"id": "gap_5c057b33", "niche_id": "n18", "description": "- Found thi'
+  #25  demand_scorer          llm_call   demand_scorer     0/0      0.0     0.0       748            False '[{"dimension": "demand_pain", "score": 2.5, "confidence": 0.7, "eviden'
+  #26  risk_scorer            llm_call   risk_scorer     0/0      0.0     0.0       753            False '[{"dimension": "risk", "score": 5.0, "confidence": 0.7, "evidence_ids"'
+  #27  competition_scorer     llm_call   competition_scorer     0/0      0.0     0.0       812            False '[{"dimension": "competition", "score": 3.0, "confidence": 0.7, "eviden'
+  #28  feasibility_scorer     llm_call   feasibility_scorer     0/0      0.0     0.0       813            False '[{"dimension": "feasibility", "score": 5.0, "confidence": 0.7, "eviden'
+  #29  orchestrator           decision                   0/0      0.0     0.0         0            False 'VERDICT'
+  #30  verdict_engine         decision   verdict_engine     0/0      0.0     0.0        27            False '{"idea_id": "idea_9929215b74cf", "version": 1, "run_id": "run_49f71427'
+  #31  orchestrator           decision                   0/0      0.0     0.0         0            False 'CHALLENGE'
+  #32  skeptic                llm_call   skeptic         0/0      0.0     0.0         7            False '[]'
+  #33  orchestrator           decision                   0/0      0.0     0.0         0            False 'STABILITY'
+  #34  suggest_change         llm_call   suggest_change     0/0      0.0     0.0        19            False 'Add one component that teaches a skill you want (e.g. a small ML model'
+  #35  suggest_change         llm_call   suggest_change     0/0      0.0     0.0        18            False 'Narrow to one underserved segment the funded competitors ignore (raise'
+  #36  suggest_change         llm_call   suggest_change     0/0      0.0     0.0         6            False 'Target the group with the most documented complaints and validate with'
+  #37  orchestrator           decision                   0/0      0.0     0.0         0            False 'CARD'
+  #38  save_verdict           tool_call  save_verdict     0/0      0.0     0.0        19            False 'null'
+  #39  verdict_cache_put      tool_call  verdict_cache_put     0/0      0.0     0.0        14            False 'null'
+  #40  orchestrator           decision                   0/0      0.0     0.0         0            False 'DONE'
+  Tokens are 0 and cost_usd is 0 because no LLM key is configured (rule scorer, templates): nothing was
+  measured; the budget books the estimated cost (cost_estimated_usd) for every call that would use a model.
+
+== 2. registry versions in the trace / verdict and in the verdict cache key
+  verdict.versions = {"engine": "m11@v1", "rubrics": "r1", "profile_weights": "w1"}
+$ GET http://agentops:8000/registry
+  -> 200
+{
+ "files": {
+  "prompts/critic_entailment@v1.md": {
+   "name": "critic_entailment",
+   "version": "1",
+   "sha256": "d824411fbb8311cd7af681740e7f00356763e0fd0edb7cdcf2f72e5cb759f644"
+  },
+  "prompts/extract_fields@v1.md": {
+   "name": "extract_fields",
+   "version": "1",
+   "sha256": "ca9d7d6724c5bce2e4a513b66e17def7307875f9ec78570b568d903fcc69b1c0"
+  },
+  "prompts/gap_analyst@v1.md": {
+   "name": "gap_analyst",
+   "version": "1",
+   "sha256": "8111a0a4799d16343353368e3ee022e2573536d8d45e4e3f9fa62b284249c422"
+  },
+  "prompts/ideator@v1.md": {
+   "name": "ideator",
+   "version": "1",
+   "sha256": "d7adb39198cae2f9a1fc74e55edecf1dd8eb456cffa6b39a36dbd81d04df6642"
+  },
+  "prompts/niche_namer@v1.md": {
+   "name": "niche_namer",
+   "version": "1",
+   "sha256": "878ba91cfea0e35f408eeb853962d2d175df7a4de807e0d401c8a193ef917f1b"
+  },
+  "prompts/skeptic@v1.md": {
+   "name": "skeptic",
+   "version": "1",
+   "sha256": "347856abacadce72210e43235f2f68eda170b77a2afb8ce82788451c3c95caee"
+  },
+  "prompts/suggest_change@v1.md": {
+   "name": "suggest_change",
+   "version": "1",
+   "sha256": "34c30d6105de1ebc33df71a4efee7ba1f6545cc519d690124fbd842d3e860139"
+  },
+  "rubrics/competition@v1.yaml": {
+   "name": "competition",
+   "version": "1",
+   "sha256": "156a21d46005ec90d7b03c8743758e0f31864576340ae58b6db676fc38b75477"
+  },
+  "rubrics/demand_pain@v1.yaml": {
+   "name": "demand_pain",
+   "version": "1",
+   "sha256": "e17f7c24d57d2eb091f4b475813c206cbf1a7f2daef941dcd0d41ab97d64bff2"
+  },
+  "rubr
+  ... (2172 chars, truncated)
+  trace run_input step: {"run_id": "run_49f7142778", "user_id": "u_ed42b96d3a8b", "kind": "validate", "idea_text": "A browser extension that warns students when a lecture video they bookmarked is about to be removed", "idea_id": null, "version": 1, "change_applied": null, "profile": null, "questions": [], "answers": {}, "a
+  #6 verdict_cache input=''
+  #30 verdict_engine input=''
+
+== 3. the per-run budget stops a run until the user decides
+  run run_0fd9d848ea: state=WAITING_APPROVAL (stopped by the budget)
+  pending_approval: {"action": "deep_search", "estimated_cost_usd": 0.03, "current_spend": 0.0, "budget_usd": 0.025, "message": "This step will cost about $0.030 (spent $0.000 of $0.025). Approve?"}
+  budget snapshot:  {"tokens": 0, "pages": 0, "steps": 10, "cost_usd": 0.0, "estimated_usd": 0.0, "max_cost_usd": 0.025, "max_tokens": 80000, "max_pages": 30, "max_steps": 120}
+  after decline: INSUFFICIENT_EVIDENCE STABLE score=None conf=0.54 v1 cache_hit=False 2.1s
+    gates {'evidence': 'fail', 'feasibility': 'not_run', 'risk': 'not_run', 'duplicate': 'not_run'} {'evidence': 'need >=3 independent sources on >=2 platforms, have 2 on 1'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     1.5 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 2 related cards on 1 platforms, 0 with complaint wording. Closest ev
+    competition     4.5 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN
+    differentiation 5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: closest product similarity 0, 0 complaints found. Closest evidence: 
+    feasibility     5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: about 100 h of work for 360 available hours, skill match 0. Closest 
+    learning        2.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Mrs
+    risk            5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: 
+    missing: need >=3 independent sources on >=2 platforms, have 2 on 1
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'INS
+    #7 orchestrator decision 'INTAKE' -> 'CLARIFY_CHECK'
+    #21 orchestrator decision 'CLARIFY_CHECK' -> 'EVIDENCE'
+    #26 orchestrator decision 'EVIDENCE' -> 'WAITING_APPROVAL'
+    #27 user         decision 'approve' -> '{"approve": false}'
+    #33 orchestrator decision 'SCORING' -> 'VERDICT'
+    #35 orchestrator decision 'VERDICT' -> 'STABILITY'
+    #36 orchestrator decision 'STABILITY' -> 'CARD'
+    #38 orchestrator decision 'CARD' -> 'DONE'
+
+== 4. drift report (written by the ingestion job, served by M13)
+$ GET /drift/latest -> 200
+{
+ "freshness": {
+  "hackernews": {
+   "cards": 12359,
+   "newest_fetched_at": "2026-12-09T14:21:08.121409+00:00",
+   "pct_last_30d": 100.0
+  },
+  "yc": {
+   "cards": 672,
+   "newest_fetched_at": "2026-12-09T13:17:43.837780+00:00",
+   "pct_last_30d": 100.0
+  },
+  "github": {
+   "cards": 5184,
+   "newest_fetched_at": "2026-12-09T13:42:46.547619+00:00",
+   "pct_last_30d": 100.0
+  }
+ },
+ "niche_coverage": {
+  "01fish": {
+   "before": 1,
+   "after": 1
+  },
+  "0dte": {
+   "before": 2,
+   "after": 2
+  },
+  "0x4m4": {
+   "before": 1,
+   "after": 1
+  },
+  "115": {
+   "before": 1,
+   "after": 1
+  },
+  "1337": {
+   "before": 1,
+   "after": 1
+  },
+  "1688": {
+   "before": 1,
+   "after": 1
+  },
+  "1c": {
+   "before": 1,
+   "after": 1
+  },
+  "1c-enterprise": {
+   "before": 1,
+   "after": 1
+  },
+  "1panel": {
+   "before": 1,
+   "after": 1
+  },
+  "1password-alternative": {
+   "before": 1,
+   "after": 1
+  },
+  "202020": {
+   "before": 1,
+   "after": 1
+  },
+  "2026": {
+   "before": 2,
+   "after": 2
+  },
+  "24-7": {
+   "before": 1,
+   "after": 1
+  },
+  "2d-animation": {
+   "before": 1,
+   "after": 1
+  },
+  "2d-game": {
+   "before": 1,
+   "after": 1
+  },
+  "2fa": {
+   "before": 1,
+   "after": 1
+  },
+  "2nd-brain": {
+   "before": 1,
+   "after": 1
+  },
+  "2short-ai-alternative": {
+   "before": 1,
+   "after": 1
+  },
+  "3-2-1-backup": {
+   "before": 1,
+   "after": 1
+  },
+  "3b1b": {
+   "before": 1,
+   "after": 1
+  },
+  "3d": {
+   "before": 19,
+   "after": 19
+  },
+  "3d-generation": {
+   "before": 1,
+   "after": 1
+  },
+  "3d-modeling": {
+   "before": 6,
+   "after": 6
+  },
+  "3d-models": {
+   "before": 4,
+   "after": 4
+  },
+  "3d-printer": {
+   "before": 1,
+   "after": 1
+  },
+  "3d-printing": {
+   "before": 3,
+   "after": 3
+  },
+  "3d-simulation": {
+   "before": 1,
+   "after": 1
+  },
+  "3d-viewer": {
+   "before": 1,
+   "after": 1
+  },
+  "403-forbidden": {
+   "before": 1,
+   "after": 1
+  },
+  "408": {
+   "before": 1,
+   "after": 1
+  },
+  "4bit": {
+   "before": 1,
+   "after": 1
+  },
+  "4g": {
+   "before": 1,
+   "after": 1
+  },
+  "4k": {
+   "before": 1,
+   "after": 1
+  },
+  "51job": {
+   "before": 1,
+   "after": 1
+  },
+  "6800": {
+   "before": 2,
+   "after": 2
+  },
+  "8090": {
+   "before": 1,
+   "after": 1
+  },
+  "9router": {
+   "before": 2,
+   "after": 2
+  },
+  "AI": {
+   "before": 18,
+   "after": 18
+  },
+  "AI-Enhanced Learning": {
+   "before": 5,
+   "after": 5
+  },
+  "AI-powered Drug Discovery": {
+   "before": 4,
+   "after": 4
+  },
+  "AIOps": {
+   "before": 10,
+   "after": 10
+  },
+  "API": {
+   "before": 1,
+   "after": 1
+  },
+  "Aerospace": {
+   "before": 1,
+   "after": 1
+  },
+  "Analytics": {
+   "before": 3,
+   "after": 3
+  },
+  "Automation": {
+   "before": 2,
+   "after": 2
+  },
+  "Autonomous Shipping": {
+   "before": 1,
+   "after": 1
+  },
+  "B2B": {
+   "before": 51,
+   "after": 51
+  },
+  "Big Data": {
+   "before": 1,
+   "after": 1
+  },
+  "Biotech": {
+   "before": 2,
+   "after": 2
+  },
+  "Compliance": {
+   "before": 1,
+   "after": 1
+  },
+  "Computer Vision": {
+   "befor
+  ... (66794 chars, truncated)

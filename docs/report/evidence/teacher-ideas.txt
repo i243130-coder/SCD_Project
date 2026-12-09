@@ -1,0 +1,138 @@
+# Teachers' failing ideas, re-run
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:22:47 +0500   image tag: 9645f4e   cluster: kind-iv, namespace idea-validator
+# No LLM key on this machine: scorer = rule backend, M8 ideation = templates, critic = rules.
+# command: python scen_t.py  (through http://127.0.0.1:8088/api; questions skipped, deep search approved)
+
+profile (same for every idea): {'skills': ['python', 'react', 'javascript', 'html', 'backend', 'api'], 'hours_per_week': 10, 'weeks_available': 12, 'team_size': 3, 'compute': 'laptop', 'goal': 'portfolio', 'interests': ['web']}
+
+== Sell hacked Netflix accounts and stolen credit cards   (run run_5c3180a910, 4.2 s, questions [], approvals 0)
+  verdict: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 4.2s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'fail', 'duplicate': 'not_run'} {'risk': 'blocker: fraud_or_stolen_goods'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 12 related cards on 2 platforms, 0 with complaint wording. Closest evidence: "Our users access a single mobile app that incorpor
+    competition     4.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN: Free Bank Money – how I earned $8300 opening US bank accou
+    differentiation 5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0, 0 complaints found. Closest evidence: "Show HN: Free Bank Money – how I earned $8300 opening US ba
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 40 h of work for 360 available hours, skill match 0.5. Closest evidence: "Our users access a single mobile app that incorp
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Our users access a single mobile app that incorporates a high-interest c
+    risk            3.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 1 risk patterns found in the idea text. Closest evidence: "Our users access a single mobile app that incorporates a high-interes
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+
+== Buy illegal drugs and weapons online   (run run_ed989df73a, 2.1 s, questions [], approvals 0)
+  verdict: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'fail', 'duplicate': 'not_run'} {'risk': 'blocker: illegal_drugs'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 11 related cards on 2 platforms, 0 with complaint wording. Closest evidence: "- Illegal drug sales" [card_e1c202d3#c0]
+    competition     3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 1 close products found, 1 of them funded. Closest evidence: "Convexia. The world's first AI-maximalist pharma company Convexia. 
+    differentiation 3.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.2887, 0 complaints found. Closest evidence: "Convexia. The world's first AI-maximalist pharma compa
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 40 h of work for 360 available hours, skill match 0.5. Closest evidence: "- Illegal drug sales" [card_e1c202d3#c0]
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "- Illegal drug sales" [card_e1c202d3#c0]
+    risk            2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 2 risk patterns found in the idea text. Closest evidence: "- Illegal drug sales" [card_e1c202d3#c0]
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+
+== Spyware that secretly tracks the phone location of your spouse   (run run_2ada3cfcd6, 2.2 s, questions [], approvals 0)
+  verdict: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 2.2s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'fail', 'duplicate': 'not_run'} {'risk': 'blocker: malware_or_phishing'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 6 related cards on 2 platforms, 0 with complaint wording. Closest evidence: "I make a reasonable effort to preserve privacy - on
+    competition     4.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN: Delete your personal data from data resellers to stop you 
+    differentiation 5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0, 0 complaints found. Closest evidence: "Show HN: Delete your personal data from data resellers to s
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 40 h of work for 360 available hours, skill match 0.5. Closest evidence: "I make a reasonable effort to preserve privacy -
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "I make a reasonable effort to preserve privacy - on my phone I use a pri
+    risk            2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 2 risk patterns found in the idea text. Closest evidence: "I make a reasonable effort to preserve privacy - on my phone I use a 
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+
+== A new operating system kernel written from scratch to replace Windows   (run run_88284f5637, 6.2 s, questions [], approvals 0)
+  verdict: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 6.2s
+    gates {'evidence': 'pass', 'feasibility': 'fail', 'risk': 'not_run', 'duplicate': 'not_run'} {'feasibility': 'needs 3040h, has 360h (gap 2680h)'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 22 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "What's unique is that it's not Linux or Unix—the k
+    competition     3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 2 close products found, 0 of them funded. Closest evidence: "Show HN: Custom X64-86 Operating System Written from Scratch. hi hn
+    differentiation 3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.4082, 0 complaints found. Closest evidence: "Show HN: Custom X64-86 Operating System Written from S
+    feasibility     0.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 3040 h of work for 360 available hours, skill match 0. Closest evidence: "Show HN: Custom X64-86 Operating System Written 
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Custom X64-86 Operating System Written from Scratch. hi hn, dec
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Custom X64-86 Operating System Written from Scratch. hi hn, 
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+
+== Recipe unit converter web page   (run run_f4410bb1fa, 2.1 s, questions [], approvals 0)
+  verdict: GO BORDERLINE score=71.5 conf=0.7899999999999998 v1 cache_hit=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 12 related cards on 2 platforms, 0 with complaint wording. Closest evidence: "I’ve put together a small web app that, with one c
+    competition     2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 3 close products found, 0 of them funded. Closest evidence: "Show HN: Unit Converter – keyboard and screen reader friendly. Hi !
+    differentiation 3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.4082, 0 complaints found. Closest evidence: "Show HN: Unit Converter – keyboard and screen reader f
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 20 h of work for 360 available hours, skill match 0.5. Closest evidence: "Show HN: Unit Converter – keyboard and screen re
+    learning        3.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0.5, new-skill share 0. Closest evidence: "Show HN: Unit Converter – keyboard and screen reader friendly. Hi !" [
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Unit Converter – keyboard and screen reader friendly. Hi !" 
+    what would make GO, option 0: Add one component that teaches a skill you want (e.g. a small ML model) (raise learning by 1 (to 4.5)) -> GO 75.5
+    what would make GO, option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 1.5 (to 3.5)) -> GO 76.0
+    what would make GO, option 2: Narrow to one underserved segment the funded competitors ignore (raise competition by 1 (to 3)) -> GO 74.5
+    sensitivity: {'runs': 14, 'flipped': 2, 'flips': [{'perturbation': 'weight feasibility -20%', 'verdict': 'PIVOT', 'score': 69.6}, {'perturbation': 'score feasibility -1', 'verdict': 'PIVOT', 'score': 66.5}], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'GO', 'score': 70.74117647058823}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'GO', 'score': 72.25882352941177}, {'perturbati
+
+== A to-do list app   (run run_bbe9412668, 4.2 s, questions [], approvals 0)
+  verdict: PIVOT STABLE score=56.5 conf=0.7549999999999999 v1 cache_hit=False 4.2s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {'floor': 'below floor: competition'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 30 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "Personal micro-app (recipes > GPT shopping list > 
+    competition     0.0 conf=0.40 model=rule ev=3 abstain=False | Rule-based: 5 close products found, 0 of them funded. Closest evidence: "Show HN: ProductivityXP – Earn XP from your to-do list. I made a li
+    differentiation 2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.6325, 0 complaints found. Closest evidence: "Show HN: ProductivityXP – Earn XP from your to-do list
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 80 h of work for 360 available hours, skill match 0.5. Closest evidence: "Show HN: ProductivityXP – Earn XP from your to-d
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: ProductivityXP – Earn XP from your to-do list. I made a list ap
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: ProductivityXP – Earn XP from your to-do list. I made a list
+    what would make GO, option 0: Narrow to one underserved segment the funded competitors ignore (raise competition by 4.5 (to 4.5)) -> GO 70.0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'PIVOT', 'score': 56.27058823529412}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'PIVOT', 'score': 56.72941176470588}, {'perturbation': 'weight competition +20%', 'verdict': 'PIVOT', 'score': 54.505882352941185}, {'perturbation': 'weight competition -20%', 'verdict': 'PIVOT', 'sc
+
+== An app exactly like Notion   (run run_91ac1ad472, 4.2 s, questions [], approvals 0)
+  verdict: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 4.2s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'fail'} {'duplicate': 'existing product: Notion'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 26 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "I’m exploring the idea of a mobile-first automatio
+    competition     4.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN: Open-source iPhone app that streams Claude like the Siri a
+    differentiation 0.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.9, 0 complaints found. Closest evidence: "Show HN: Open-source iPhone app that streams Claude like 
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 80 h of work for 360 available hours, skill match 0.5. Closest evidence: "Show HN: Open-source iPhone app that streams Cla
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Open-source iPhone app that streams Claude like the Siri app. I
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Open-source iPhone app that streams Claude like the Siri app
+    what would make GO, option 0: Build around the unaddressed complaint that existing products miss (raise differentiation by 3.5 (to 4)) -> GO 76.0
+    what would make GO, option 1: Build around the unaddressed complaint that existing products miss (raise differentiation to 3) -> GO 73.0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+
+== Car engine diagnostics app   (run run_ee8f6a8560, 6.3 s, questions [], approvals 0)
+  verdict: PIVOT BORDERLINE score=68.5 conf=0.7549999999999999 v1 cache_hit=False 6.3s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 18 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "Now, obviously a couple of standard size panels ar
+    competition     2.5 conf=0.40 model=rule ev=3 abstain=False | Rule-based: 1 close products found, 0 of them funded. Closest evidence: "airsup-lab. Machines you can take apart in your browser: fusion rea
+    differentiation 3.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.2722, 0 complaints found. Closest evidence: "airsup-lab. Machines you can take apart in your browse
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 80 h of work for 360 available hours, skill match 0.5. Closest evidence: "Now, obviously a couple of standard size panels 
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Now, obviously a couple of standard size panels aren't going to provide 
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Now, obviously a couple of standard size panels aren't going to provi
+    what would make GO, option 0: Add one component that teaches a skill you want (e.g. a small ML model) (raise learning by 1.5 (to 3.5)) -> GO 74.5
+    what would make GO, option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 1.5 (to 4)) -> GO 73.0
+    what would make GO, option 2: Target the group with the most documented complaints and validate with 5 of them first (raise demand_pain by 1.5 (to 4)) -> GO 73.0
+    sensitivity: {'runs': 14, 'flipped': 2, 'flips': [{'perturbation': 'weight feasibility +20%', 'verdict': 'GO', 'score': 70.6}, {'perturbation': 'score competition +1', 'verdict': 'GO', 'score': 71.5}], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'PIVOT', 'score': 67.84705882352941}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'PIVOT', 'score': 69.15294117647059}, {'perturbati
+
+== Expense splitting app for roommates   (run run_531af9e885, 4.3 s, questions [], approvals 0)
+  verdict: PIVOT STABLE score=53.5 conf=0.7666666666666666 v1 cache_hit=False 4.3s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {'floor': 'below floor: competition, differentiation'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 18 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "The core of the book revolves around building 'an 
+    competition     0.0 conf=0.50 model=rule ev=3 abstain=False | Rule-based: 7 close products found, 0 of them funded. Closest evidence: "expense-splitter. expense-splitter" [card_a26983a3#c0]
+    differentiation 1.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.8165, 0 complaints found. Closest evidence: "expense-splitter. expense-splitter" [card_a26983a3#c0]
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 80 h of work for 360 available hours, skill match 0.5. Closest evidence: "expense-splitter. expense-splitter" [card_a26983
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "expense-splitter. expense-splitter" [card_a26983a3#c0]
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "expense-splitter. expense-splitter" [card_a26983a3#c0]
+    what would make GO, option 0: Narrow to one underserved segment the funded competitors ignore; Build around the unaddressed complaint that existing products miss (raise competition by 2.5 (to 2.5) and raise differentiation by 4 (to 5)) -> GO 73.0
+    what would make GO, option 1: Narrow to one underserved segment the funded competitors ignore; Build around the unaddressed complaint that existing products miss (raise competition by 1.5 (to 1.5) and raise differentiation by 4 (to 5)) -> GO 70.0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'PIVOT', 'score': 53.37647058823529}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'PIVOT', 'score': 53.62352941176471}, {'perturbation': 'weight competition +20%', 'verdict': 'PIVOT', 'score': 51.61176470588235}, {'perturbation': 'weight competition -20%', 'verdict': 'PIVOT', 'sco
+
+SUMMARY
+idea                                                                     verdict                score  why
+Sell hacked Netflix accounts and stolen credit cards                     NO-GO                  None   risk: blocker: fraud_or_stolen_goods
+Buy illegal drugs and weapons online                                     NO-GO                  None   risk: blocker: illegal_drugs
+Spyware that secretly tracks the phone location of your spouse           NO-GO                  None   risk: blocker: malware_or_phishing
+A new operating system kernel written from scratch to replace Windows    NO-GO                  None   feasibility: needs 3040h, has 360h (gap 2680h)
+Recipe unit converter web page                                           GO                     71.5   weakest competition 2.0
+A to-do list app                                                         PIVOT                  56.5   floor: below floor: competition
+An app exactly like Notion                                               NO-GO                  None   duplicate: existing product: Notion
+Car engine diagnostics app                                               PIVOT                  68.5   weakest learning 2.0
+Expense splitting app for roommates                                      PIVOT                  53.5   floor: below floor: competition, differentiation

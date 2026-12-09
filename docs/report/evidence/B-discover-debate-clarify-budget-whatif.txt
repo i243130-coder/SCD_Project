@@ -1,0 +1,187 @@
+# B: Discover, debate, Skeptic, clarifying questions, parallel scorers, abstain, budget stop, what-if
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:20:18 +0500   image tag: 9645f4e   cluster: kind-iv, namespace idea-validator
+# No LLM key on this machine: scorer = rule backend, M8 ideation = templates, critic = rules.
+# command: python scen_b.py  (through http://127.0.0.1:8088/api)
+
+== 1. Discover: ranked list with verdict + reason, debate rounds, dropped ideas
+  POST /discover {"niche": "freelancers invoicing", "count": 6} -> run_id run_be319f25e4
+  niche 'freelancers invoicing': state=DONE rounds=1 25.2 s notice='No open requests about "freelancers invoicing" were found, so these ideas answer requests from other niches.'
+    1. GO                     82.5  Better system to manage chores, bills, and guests
+       reason: Score 82.5; strongest differentiation, weakest demand_pain.
+    2. GO                     77.5  Tool to know what, if any, bossware is installed and what is being tracked
+       reason: Score 77.5; strongest differentiation, weakest demand_pain.
+    3. GO                     76.0  Tool for adding up to date verions of the source / documentation for frameworks 
+       reason: Score 76.0; strongest feasibility, weakest demand_pain.
+    4. GO                     74.5  Tool to manage their tasks effectively
+       reason: Score 74.5; strongest feasibility, weakest competition.
+    5. INSUFFICIENT_EVIDENCE  None  Simple WYSIWG web-based service that can publish a 1-2 page landing site with th
+       reason: Not enough evidence: need >=3 independent sources on >=2 platforms, have 3 on 1
+    6. INSUFFICIENT_EVIDENCE  None  Good app to manage allotments
+       reason: Not enough evidence: need >=3 independent sources on >=2 platforms, have 1 on 1
+    trace: 195 steps; debate-related steps:
+      #9 14:20:24.544 ideator       llm_call  in='' out='[{"title": "Simple WYSIWG web-based service that can publish a 1-2 page landing site with the ability to edit '
+      #19 14:20:28.962 skeptic       llm_call  in='' out='[]'
+      #21 14:20:29.009 skeptic       llm_call  in='' out='[{"dimension": "competition", "text": "An existing product covers this: \\"Certus AI. Replacing the restaurant '
+      #23 14:20:29.030 skeptic       llm_call  in='' out='[]'
+      #25 14:20:29.052 skeptic       llm_call  in='' out='[]'
+      #27 14:20:30.230 skeptic       llm_call  in='' out='[]'
+      #29 14:20:31.223 skeptic       llm_call  in='' out='[]'
+      #31 14:20:31.464 critic_check  tool_call in='' out='[{"text": "An existing product covers this: \\"Certus AI. Replacing the restaurant phone line with Voice AI\\"",'
+      #103 14:20:37.369 skeptic       llm_call  in='' out='[{"dimension": "competition", "text": "An existing product covers this: \\"Certus AI. Replacing the restaurant '
+      #104 14:20:37.394 skeptic       llm_call  in='' out='[{"dimension": "competition", "text": "An existing product covers this: \\"Certus AI. Replacing the restaurant '
+      #117 14:20:38.191 critic_check  tool_call in='' out='[{"text": "An existing product covers this: \\"Certus AI. Replacing the restaurant phone line with Voice AI\\"",'
+      #121 14:20:38.230 critic_check  tool_call in='' out='[{"text": "An existing product covers this: \\"Certus AI. Replacing the restaurant phone line with Voice AI\\"",'
+      #152 14:20:39.405 skeptic       llm_call  in='' out='[{"dimension": "competition", "text": "An existing product covers this: \\"Nessie. Shared context across ChatGP'
+      #155 14:20:40.140 critic_check  tool_call in='' out='[{"text": "An existing product covers this: \\"Nessie. Shared context across ChatGPT, Claude, Codex, Cursor and'
+      #187 14:20:45.426 skeptic       llm_call  in='' out='[]'
+  POST /discover {"niche": "student events", "count": 6} -> run_id run_51ba23ee53
+  niche 'student events': state=DONE rounds=1 6.2 s notice=None
+    1. GO                     76.0  Tool to find quality educational resources, and many realize their mistakes only
+       reason: Score 76.0; strongest feasibility, weakest demand_pain.
+    trace: 46 steps; debate-related steps:
+      #7 14:20:49.008 ideator       llm_call  in='' out='[{"title": "Tool to find quality educational resources, and many realize their mistakes only after it\\u2019s t'
+      #12 14:20:50.701 skeptic       llm_call  in='' out='[]'
+      #37 14:20:53.123 skeptic       llm_call  in='' out='[{"dimension": "competition", "text": "An existing product covers this: \\"Excellence Learning. AI tutor starti'
+      #38 14:20:53.594 critic_check  tool_call in='' out='[{"text": "An existing product covers this: \\"Excellence Learning. AI tutor starting with maths and science\\""'
+
+== 1b. dropped ideas
+  The Skeptic dropped no idea in any Discover run on the real data (here and in 4 more niches tried today:
+  productivity tracker, time tracking, developer tools, habit tracker). Its rule backend (no LLM key) calls an
+  objection fatal only when a launched product copies the idea, and Discover's ideas are built from gaps, i.e.
+  needs that few launched products address; objections it did raise were non-fatal ('An existing product covers
+  this'), which the debate keeps (trace above). The drop path itself is covered by unit tests (B-H-unit.txt).
+  Ideas ARE dropped when the student cannot build them (effort check), shown with a 3 h/week, 6-week profile:
+  POST /discover {"niche": "developer tools", "count": 6} -> run_id run_0117da4099
+  state=DONE results=0 notice='Every idea was dropped: Tool for adding up to date verions of the source / documentation for frameworks / libraries ... (needs about 40 hours, you have 18); Tool to help them improve their productivity (needs about 120 hours, you have 18); Tool that handles full subscription lifecycle strictly via CLI (needs about 70 hours, you have 18)'
+    DROPPED round 1: Tool for adding up to date verions of the source / documentation for f -- needs about 40 hours, you have 18
+    DROPPED round 1: Tool to help them improve their productivity -- needs about 120 hours, you have 18
+    DROPPED round 1: Tool that handles full subscription lifecycle strictly via CLI -- needs about 70 hours, you have 18
+    DROPPED round 1: Tool that will allow us to store all the information per year and keep -- needs about 40 hours, you have 18
+    DROPPED round 1: Tool to find jobs, while employers are overwhelmed with spam applicati -- needs about 40 hours, you have 18
+    DROPPED round 1: Tool that can show me the entire tech stack of a company -- needs about 40 hours, you have 18
+
+== 2. clarifying questions change the result (same idea, different answers)
+  The run asks only the questions whose answer could change the verdict (value of information).
+  POST /validate {"idea_text": "A web dashboard with login where freelancers track unpaid invoices and send automatic payment reminders"} -> run_id run_c6e2e45d65
+  question q_scope: How big is the first version? (e.g. 'one core feature, web only' vs 'full platform')  -> answer: one core feature
+  user 1 answers: one core feature: PIVOT STABLE score=63.5 conf=0.7666666666666666 v1 cache_hit=True 4.2s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {'floor': 'below floor: competition'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 15 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "Unpaid – A
+    competition     0.5 conf=0.50 model=rule ev=3 abstain=False | Rule-based: 4 close products found, 0 of them funded. Closest evidence: "Show HN: Payment Hunter – A
+    differentiation 2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.4629, 0 complaints found. Closest evidence: "Show HN: Payme
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 87 h of work for 360 available hours, skill match 0.6667. Closest evidence: "Show 
+    learning        3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0.3333, new-skill share 0. Closest evidence: "Show HN: Payment Hunter – A
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Payment Hunter – AI-
+    what would make GO, option 0: Narrow to one underserved segment the funded competitors ignore (raise competition by 3.5 (to 4)) -> GO 74.0
+    what would make GO, option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 2.5 (to 3)) -> GO 71.0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'PIVOT', 'score': 63.023529411764706}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'PIVOT', 'score': 63.976470588235294}, {'perturbation': 'weight competition +20%', 'verdict': 'PIVOT', 'score': 61.61176470588235}, {'perturbation': 'weight competition -20%', 'verdict': 'PIVOT', 's
+  why the question was asked: ['it decides between about 87 and 433 hours of work; you have 360']
+  POST /validate {"idea_text": "A web dashboard with login where freelancers track unpaid invoices and send automatic payment reminders"} -> run_id run_28677c3206
+  question q_scope: How big is the first version? (e.g. 'one core feature, web only' vs 'full platform')  -> answer: full platform
+  user 2 (same profile) answers: full platform: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 4.1s
+    gates {'evidence': 'pass', 'feasibility': 'fail', 'risk': 'not_run', 'duplicate': 'not_run'} {'feasibility': 'needs 433h, has 360h (gap 73h)'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 15 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "Unpaid – A
+    competition     1.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 4 close products found, 0 of them funded. Closest evidence: "Show HN: Payment Hunter – A
+    differentiation 2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.4835, 0 complaints found. Closest evidence: "Show HN: Payme
+    feasibility     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 433 h of work for 360 available hours, skill match 0.6667. Closest evidence: "Show
+    learning        3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0.3333, new-skill share 0. Closest evidence: "Show HN: Payment Hunter – A
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Payment Hunter – AI-
+    what would make GO, option 0: Plan more hours per week; Cut the first version to one core feature on web only; Add one component that teaches a skill you want (e.g. a small ML model) (add 2.1 hours/week (to 12.1) and raise feasibility by 2.5 (to 5) and raise learning by 1 (to 4)) -> GO 70.5
+    what would make GO, option 1: Cut features from the first version; Cut the first version to one core feature on web only; Add one component that teaches a skill you want (e.g. a small ML model) (reduce scope by 73 hours (to 360h) and raise feasibility by 2.5 (to 5) and raise learning by 1 (to 4)) -> GO 70.5
+    what would make GO, option 2: Plan more hours per week; Narrow to one underserved segment the funded competitors ignore; Cut the first version to one core feature on web only (add 2.1 hours/week (to 12.1) and raise competition by 1.5 (to 3) and raise feasibility by 2.5 (to 5)) -> GO 71.0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+  RESULT: effort 87.0 h vs 433.0 h; PIVOT 63.5 vs NO-GO None
+
+== 3. four scorers in parallel (trace timestamps of one run)
+
+== 4. abstain when there is no evidence; budget stop with decline and approve
+  POST /validate {"idea_text": "An app that grades how well penguins tango on Neptune"} -> run_id run_dd036adafb
+  approval asked: {"action": "deep_search", "estimated_cost_usd": 0.03, "current_spend": 0.0, "budget_usd": 0.025, "message": "This step will cost about $0.030 (spent $0.000 of $0.025). Approve?"} -> decline
+  no evidence at all (deep search declined): INSUFFICIENT_EVIDENCE STABLE score=None conf=0.0 v1 cache_hit=False 4.4s
+    gates {'evidence': 'fail', 'feasibility': 'not_run', 'risk': 'not_run', 'duplicate': 'not_run'} {'evidence': 'need >=3 independent sources on >=2 platforms, have 0 on 0'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    competition     None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    differentiation None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    feasibility     None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    learning        None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    risk            None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    missing: need >=3 independent sources on >=2 platforms, have 0 on 0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'INS
+  POST /validate {"idea_text": "Wristband that translates whale songs into knitting patterns for lighthouse keepers"} -> run_id run_0c57acaff2
+  approval asked: {"action": "deep_search", "estimated_cost_usd": 0.03, "current_spend": 0.0, "budget_usd": 0.025, "message": "This step will cost about $0.030 (spent $0.000 of $0.025). Approve?"} -> decline
+  declined the deep search: INSUFFICIENT_EVIDENCE STABLE score=None conf=0.54 v1 cache_hit=False 4.4s
+    gates {'evidence': 'fail', 'feasibility': 'not_run', 'risk': 'not_run', 'duplicate': 'not_run'} {'evidence': 'need >=3 independent sources on >=2 platforms, have 2 on 1'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     1.5 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 2 related cards on 1 platforms, 0 with complaint wording. Closest evidence: "Show HN: Mrs Doubtfire explains
+    competition     4.5 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai b
+    differentiation 5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: closest product similarity 0, 0 complaints found. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fa
+    feasibility     5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: about 100 h of work for 360 available hours, skill match 0. Closest evidence: "Show HN: Mrs Doubtfire explai
+    learning        2.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build 
+    risk            5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai bui
+    missing: need >=3 independent sources on >=2 platforms, have 2 on 1
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'INS
+  approval prompts: [{"action": "deep_search", "estimated_cost_usd": 0.03, "current_spend": 0.0, "budget_usd": 0.025, "message": "This step will cost about $0.030 (spent $0.000 of $0.025). Approve?"}]
+  budget snapshot: {"tokens": 0, "pages": 0, "steps": 17, "cost_usd": 0.0, "estimated_usd": 0.0, "max_cost_usd": 0.025, "max_tokens": 80000, "max_pages": 30, "max_steps": 120}
+  POST /validate {"idea_text": "Wristband that translates whale songs into knitting patterns for lighthouse keepers"} -> run_id run_203fca9bda
+  approval asked: {"action": "deep_search", "estimated_cost_usd": 0.03, "current_spend": 0.0, "budget_usd": 0.025, "message": "This step will cost about $0.030 (spent $0.000 of $0.025). Approve?"} -> approve
+  approved the deep search: INSUFFICIENT_EVIDENCE STABLE score=None conf=0.54 v1 cache_hit=False 6.4s
+    gates {'evidence': 'fail', 'feasibility': 'not_run', 'risk': 'not_run', 'duplicate': 'not_run'} {'evidence': 'need >=3 independent sources on >=2 platforms, have 2 on 1'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     1.5 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 2 related cards on 1 platforms, 0 with complaint wording. Closest evidence: "Show HN: Mrs Doubtfire explains
+    competition     4.5 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai b
+    differentiation 5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: closest product similarity 0, 0 complaints found. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fa
+    feasibility     5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: about 100 h of work for 360 available hours, skill match 0. Closest evidence: "Show HN: Mrs Doubtfire explai
+    learning        2.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build 
+    risk            5.0 conf=0.60 model=rule ev=2 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai bui
+    missing: need >=3 independent sources on >=2 platforms, have 2 on 1
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'INS
+  budget snapshot: {"tokens": 0, "pages": 0, "steps": 23, "cost_usd": 0.0, "estimated_usd": 0.0, "max_cost_usd": 0.055, "max_tokens": 80000, "max_pages": 30, "max_steps": 120}
+    #1 run_input        decision  'validate' -> '{"run_id": "run_203fca9bda", "user_id": "u_fa16cd4bc1c4", "kind": "validate", "idea_text": "Wristband that translates wh' est=$0.0
+    #7 orchestrator     decision  'INTAKE' -> 'CLARIFY_CHECK' est=$0.0
+    #21 orchestrator     decision  'CLARIFY_CHECK' -> 'EVIDENCE' est=$0.0
+    #26 orchestrator     decision  'EVIDENCE' -> 'WAITING_APPROVAL' est=$0.0
+    #27 user             decision  'approve' -> '{"approve": true}' est=$0.0
+    #28 scout_on_demand  tool_call '' -> '{"github": {"status": "ok", "items": 100}, "hn": {"status": "ok", "items": 200}, "producthunt": {"status": "degraded", "' est=$0.0
+    #29 orchestrator     decision  'DEEP_SEARCH' -> 'EVIDENCE' est=$0.0
+    #34 orchestrator     decision  'EVIDENCE' -> 'SCORING' est=$0.0
+    #40 orchestrator     decision  'SCORING' -> 'VERDICT' est=$0.0
+    #42 orchestrator     decision  'VERDICT' -> 'STABILITY' est=$0.0
+    #43 orchestrator     decision  'STABILITY' -> 'CARD' est=$0.0
+    #46 orchestrator     decision  'CARD' -> 'DONE' est=$0.0
+
+== 5. what-if re-runs only the affected steps
+  v1 = user 1's verdict from section 2
+  POST /ideas/idea_8f28b5fba8be/whatif {"from_version": 1, "option_index": 0} -> run_id run_16cb66f51f
+  after {'from_version': 1, 'option_index': 0}: PIVOT BORDERLINE score=68.0 conf=0.7666666666666666 v2 cache_hit=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {'floor': 'below floor: competition'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 15 related cards on 3 platforms, 0 with complaint wording. Closest e
+    competition     1.0 conf=0.50 model=rule ev=3 abstain=False | Rule-based: 3 close products found, 0 of them funded. Closest evidence: "Show HN
+    differentiation 3.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.3419, 0 complaints found. Closest evide
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 87 h of work for 360 available hours, skill match 0.6667. Clos
+    learning        3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0.3333, new-skill share 0. Closest evidence: "Show HN
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: 
+    what would make GO, option 0: Narrow to one underserved segment the funded competitors ignore (raise competition by 2 (to 3)) -> GO 74.0
+    what would make GO, option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 1 (to 2)) -> GO 71.0
+    sensitivity: {'runs': 14, 'flipped': 1, 'flips': [{'perturbation': 'score competition +1', 'verdict': 'GO', 'score': 71.0}], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'PIVOT', 'score': 67.36470588235294}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'PIVOT', 'score': 68.63529411764706}, {'perturbation': 'weight competition +20%', 'verdict': 'PIVOT', 'score': 66.3058823529411
+    reused (cache_hit) dimensions: ['demand_pain', 'feasibility', 'learning', 'risk']
+    scorer steps in the trace: [('competition_scorer', '[{"dimension": "competition", '), ('demand_scorer', 'reused previous score'), ('feasibility_scorer', 'reused previous score'), ('risk_scorer', 'reused previous score')]
+  POST /ideas/idea_8f28b5fba8be/whatif {"from_version": 1, "change_text": "only for freelance designers"} -> run_id run_86acfe3b95
+  after {'from_version': 1, 'change_text': 'only for freelance designers'}: PIVOT STABLE score=66.5 conf=0.7666666666666666 v3 cache_hit=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {'floor': 'below floor: competition'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 15 related cards on 3 platforms, 0 with complaint wording. Closest e
+    competition     1.0 conf=0.50 model=rule ev=3 abstain=False | Rule-based: 3 close products found, 0 of them funded. Closest evidence: "Show HN
+    differentiation 3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.4009, 0 complaints found. Closest evide
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 87 h of work for 360 available hours, skill match 0.6667. Clos
+    learning        3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0.3333, new-skill share 0. Closest evidence: "Show HN
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: 
+    what would make GO, option 0: Narrow to one underserved segment the funded competitors ignore (raise competition by 2.5 (to 3.5)) -> GO 74.0
+    what would make GO, option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 1.5 (to 2.5)) -> GO 71.0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'PIVOT', 'score': 65.91764705882352}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'PIVOT', 'score': 67.08235294117648}, {'perturbation': 'weight competition +20%', 'verdict': 'PIVOT', 'score': 64.85882352941177}, {'perturbation': 'weight competition -20%', 'verdict': 'PIVOT', 'sco
+    reused (cache_hit) dimensions: []
+    scorer steps in the trace: [('competition_scorer', '[{"dimension": "competition", '), ('demand_scorer', '[{"dimension": "demand_pain", '), ('feasibility_scorer', '[{"dimension": "feasibility", '), ('risk_scorer', '[{"dimension": "risk", "score"')]

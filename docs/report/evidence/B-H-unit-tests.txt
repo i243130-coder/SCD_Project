@@ -1,0 +1,86 @@
+# B/H unit tests: Discover debate and drops, budget stop and approval, parallel scorers, what-if reruns, clarifying questions, traces, registry, drift
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:04:32 +0500   container iv-test:full (service code identical to the deployed image tag 9645f4e); fakes instead of services, no network, no LLM
+
+$ python -m pytest -v -p no:cacheprovider services/orchestrator
+============================= test session starts ==============================
+configfile: pyproject.toml
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 59 items
+
+services/orchestrator/tests/test_discover_machine.py::test_happy_path_ranked_list PASSED [  1%]
+services/orchestrator/tests/test_discover_machine.py::test_idea_without_gap_evidence_rejected PASSED [  3%]
+services/orchestrator/tests/test_discover_machine.py::test_defeated_idea_dropped PASSED [  5%]
+services/orchestrator/tests/test_discover_machine.py::test_debate_stops_at_three_rounds PASSED [  6%]
+services/orchestrator/tests/test_discover_machine.py::test_revised_idea_survives_when_objection_answered PASSED [  8%]
+services/orchestrator/tests/test_discover_machine.py::test_unsupported_objection_ignored PASSED [ 10%]
+services/orchestrator/tests/test_discover_machine.py::test_validate_survivors_over_budget_asks_approval PASSED [ 11%]
+services/orchestrator/tests/test_discover_machine.py::test_rank_order PASSED [ 13%]
+services/orchestrator/tests/test_discover_machine.py::test_kb_fallback_skips_requests_in_posts_whose_author_built_the_answer PASSED [ 15%]
+services/orchestrator/tests/test_discover_machine.py::test_concurrent_flushes_of_a_shared_tracer_send_each_record_once PASSED [ 16%]
+services/orchestrator/tests/test_resume.py::test_waiting_run_is_restored_paused_and_can_be_answered PASSED [ 18%]
+services/orchestrator/tests/test_resume.py::test_run_cut_off_mid_step_is_resumed_from_that_step PASSED [ 20%]
+services/orchestrator/tests/test_resume.py::test_run_without_saved_context_fails_visibly PASSED [ 22%]
+services/orchestrator/tests/test_resume.py::test_finished_runs_are_not_restored PASSED [ 23%]
+services/orchestrator/tests/test_resume.py::test_restore_twice_returns_the_same_machine PASSED [ 25%]
+services/orchestrator/tests/test_resume.py::test_startup_sweep_survives_profile_outage_and_bad_rows PASSED [ 27%]
+services/orchestrator/tests/test_resume.py::test_a_resume_during_the_pausing_step_does_not_start_a_second_loop PASSED [ 28%]
+services/orchestrator/tests/test_run_flow.py::test_a_run_with_answers_approval_and_failures_replays_identically PASSED [ 30%]
+services/orchestrator/tests/test_run_flow.py::test_replay_notices_a_different_decision PASSED [ 32%]
+services/orchestrator/tests/test_run_flow.py::test_approved_deep_search_stays_under_the_raised_limit_and_declined_is_not_cached PASSED [ 33%]
+services/orchestrator/tests/test_run_flow.py::test_scoring_asks_again_when_the_limit_is_used_up_and_decline_abstains PASSED [ 35%]
+services/orchestrator/tests/test_run_flow.py::test_measured_usage_replaces_the_estimate_and_every_cap_is_checked PASSED [ 37%]
+services/orchestrator/tests/test_run_flow.py::test_challenge_keeps_the_skeptics_penalty PASSED [ 38%]
+services/orchestrator/tests/test_run_flow.py::test_only_claims_on_the_card_can_be_challenged[change0] PASSED [ 40%]
+services/orchestrator/tests/test_run_flow.py::test_only_claims_on_the_card_can_be_challenged[change1] PASSED [ 42%]
+services/orchestrator/tests/test_run_flow.py::test_an_options_wording_only_reaches_its_own_scorer[feasibility-Cut to one app feature-apply0] PASSED [ 44%]
+services/orchestrator/tests/test_run_flow.py::test_an_options_wording_only_reaches_its_own_scorer[competition-Cut to one app feature-apply1] PASSED [ 45%]
+services/orchestrator/tests/test_run_flow.py::test_an_options_wording_only_reaches_its_own_scorer[None-add 2 hours/week (to 12) and raise demand_pain to 4-apply2] PASSED [ 47%]
+services/orchestrator/tests/test_run_flow.py::test_start_without_a_profile_says_so PASSED [ 49%]
+services/orchestrator/tests/test_run_flow.py::test_unmatched_niche_uses_all_open_requests_and_says_so PASSED [ 50%]
+services/orchestrator/tests/test_run_flow.py::test_with_no_open_requests_at_all_the_result_is_empty_and_says_why PASSED [ 52%]
+services/orchestrator/tests/test_run_flow.py::test_a_request_found_among_all_gaps_needs_no_notice PASSED [ 54%]
+services/orchestrator/tests/test_run_flow.py::test_when_the_chosen_requests_give_no_idea_all_requests_are_tried PASSED [ 55%]
+services/orchestrator/tests/test_run_flow.py::test_unmatched_niche_falls_back_to_requests_in_the_cards PASSED [ 57%]
+services/orchestrator/tests/test_run_flow.py::test_ideas_beyond_the_students_hours_are_dropped PASSED [ 59%]
+services/orchestrator/tests/test_run_flow.py::test_skeptic_gets_evidence_and_profile_and_its_failure_is_survived PASSED [ 61%]
+services/orchestrator/tests/test_run_flow.py::test_niche_data_reaches_the_validators PASSED [ 62%]
+services/orchestrator/tests/test_validate_machine.py::test_transition_table_happy_path PASSED [ 64%]
+services/orchestrator/tests/test_validate_machine.py::test_input_blocked_fails PASSED [ 66%]
+services/orchestrator/tests/test_validate_machine.py::test_cache_hit_short_circuits PASSED [ 67%]
+services/orchestrator/tests/test_validate_machine.py::test_cache_key_differs_between_two_users_at_the_same_profile_version PASSED [ 69%]
+services/orchestrator/tests/test_validate_machine.py::test_evidence_is_searched_per_platform_group_and_must_be_about_the_idea PASSED [ 71%]
+services/orchestrator/tests/test_validate_machine.py::test_kb_outage_is_named_on_the_card_and_never_cached PASSED [ 72%]
+services/orchestrator/tests/test_validate_machine.py::test_one_failed_platform_search_is_named_and_not_cached PASSED [ 74%]
+services/orchestrator/tests/test_validate_machine.py::test_scope_and_platform_answers_are_not_search_terms PASSED [ 76%]
+services/orchestrator/tests/test_validate_machine.py::test_critic_outage_discards_objections_but_keeps_the_verdict PASSED [ 77%]
+services/orchestrator/tests/test_validate_machine.py::test_whatif_hours_option_changes_the_profile_of_that_version PASSED [ 79%]
+services/orchestrator/tests/test_validate_machine.py::test_clarify_asks_only_questions_that_change_result PASSED [ 81%]
+services/orchestrator/tests/test_validate_machine.py::test_no_question_when_answer_cannot_change_verdict PASSED [ 83%]
+services/orchestrator/tests/test_validate_machine.py::test_budget_stop_asks_user_and_decline_continues PASSED [ 84%]
+services/orchestrator/tests/test_validate_machine.py::test_deep_search_within_budget_runs_without_asking PASSED [ 86%]
+services/orchestrator/tests/test_validate_machine.py::test_timeout_retry_then_success PASSED [ 88%]
+services/orchestrator/tests/test_validate_machine.py::test_timeout_exhausted_abstains PASSED [ 89%]
+services/orchestrator/tests/test_validate_machine.py::test_scorers_run_in_parallel PASSED [ 91%]
+services/orchestrator/tests/test_validate_machine.py::test_challenge_supported_objection_lowers_score PASSED [ 93%]
+services/orchestrator/tests/test_validate_machine.py::test_unsupported_objection_ignored PASSED [ 94%]
+services/orchestrator/tests/test_validate_machine.py::test_whatif_reruns_only_changed_scorer PASSED [ 96%]
+services/orchestrator/tests/test_validate_machine.py::test_profile_changes_verdict PASSED [ 98%]
+services/orchestrator/tests/test_validate_machine.py::test_same_idea_with_the_same_answers_is_a_cache_hit PASSED [100%]
+
+============================= 59 passed in 55.15s ==============================
+
+$ python -m pytest -v -p no:cacheprovider services/agentops
+============================= test session starts ==============================
+configfile: pyproject.toml
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 6 items
+
+services/agentops/tests/test_agentops.py::test_trace_roundtrip_tree PASSED [ 16%]
+services/agentops/tests/test_agentops.py::test_registry_lists_versions PASSED [ 33%]
+services/agentops/tests/test_agentops.py::test_drift_flags_large_shift PASSED [ 50%]
+services/agentops/tests/test_agentops.py::test_trace_batch_updates_traces_index PASSED [ 66%]
+services/agentops/tests/test_agentops.py::test_trace_is_stored_even_when_profile_is_down PASSED [ 83%]
+services/agentops/tests/test_agentops.py::test_no_verdicts_on_one_side_is_not_drift PASSED [100%]
+
+============================== 6 passed in 10.89s ==============================
