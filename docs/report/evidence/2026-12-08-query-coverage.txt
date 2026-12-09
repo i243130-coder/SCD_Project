@@ -1,0 +1,23 @@
+Query coverage, 2026-12-08 (counts and card ids only).
+The 26 queries in eval/retrieval/queries_real.yaml (97 distinct judged card ids, status: proposed) were judged against another
+snapshot (3,807 cards, 2026-12-06) that we do not have.
+
+Before the re-run (our 2026-12-04 raw files only, 15,612 cards): judged ids present 48/97 (all 48 GitHub). Hashing-embedder
+numbers on that KB (missing ids count as misses): keyword Recall@5 0.178, hybrid 0.179, hybrid_rerank 0.137.
+
+Re-run of the same scouts through a local M5 (fakeredis; GITHUB_TOKEN from `gh auth token` as an env var only), into
+data/raw_rerun, then copied to data/raw (cursors.json left alone):
+  python -m src.main --source hn --max-pages 10                                  -> 2000 items
+  python -m src.main --source github --max-pages 10                              ->  175 items
+  python -m src.main --source github --query topic:{productivity,developer-tools,education,self-hosted} --max-pages 5
+                                                                                 ->  500 + 500 + 365 + 500 items
+All fetches went through M5 /fetch (allow-list, robots.txt, per-domain token bucket); every scout run reported status ok.
+
+After the re-run and re-ingestion (17,789 cards): judged ids present 89/97; queries with every judged id present 19/26;
+every query has at least one present id.
+Still missing 8: 1 (card_40229019) exists as a source url inside card_ed0b86f8 (merged by name with a Hacker News card, so its
+own id is gone); 7 appear in none of our raw files. They are probably Hacker News posts or GitHub repos that fell out of the
+newest-1000 window (Algolia) or the star ranking between 2026-12-06 and 2026-12-08; we cannot tell, because the 2026-12-06
+snapshot is not here. They were not dropped, rejudged or replaced: they count as misses.
+Unjudged cards (any card of the 17,789 that was not in the judged pool) depress every number: a correct result that nobody
+judged counts as irrelevant. The numbers are provisional and not comparable to the 2026-12-06 ones.

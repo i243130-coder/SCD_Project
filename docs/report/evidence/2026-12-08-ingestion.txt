@@ -1,0 +1,31 @@
+Ingestion evidence, 2026-12-08. Inputs: data/raw/*.jsonl (26 files: 20 from the 2026-12-04 collection, 6 scout re-run files from 2026-12-08), git-ignored.
+Commands (in iv-test:local, python 3.12, PYTHONPATH=libs/common), each run reads all raw files; run 1 starts from an EMPTY snapshot:
+  python jobs/ingestion/src/ingest.py --raw-dir data/raw --snapshot <scratch>/cards.jsonl.gz     # run 1, 2, 3
+  (cd jobs/ingestion && python -m src.stats ../../data/snapshot/cards.jsonl.gz)
+
+== run 1
+{"added": 17789, "updated": 263, "dropped": 102, "merged": 102, "invalid": 0, "duplicate_raw": 5953, "spam": 113, "spam_by_rule": {"virtual_card_ad": 15, "cracked_app": 94, "setup_guide": 4}, "added_per_source": {"github": 5172, "hackernews": 11945, "yc": 672}, "total_cards": 17789}
+snapshot sha256: 2a5618ddbdeb0bfc7b7c3a9fcaa1eee2864f553284fbd3330ab266a6e33c2f6f
+
+== run 2
+{"added": 0, "updated": 0, "dropped": 18154, "merged": 0, "invalid": 0, "duplicate_raw": 5953, "spam": 113, "spam_by_rule": {"virtual_card_ad": 15, "cracked_app": 94, "setup_guide": 4}, "added_per_source": {}, "total_cards": 17789}
+snapshot sha256: 2a5618ddbdeb0bfc7b7c3a9fcaa1eee2864f553284fbd3330ab266a6e33c2f6f
+
+== run 3
+{"added": 0, "updated": 0, "dropped": 18154, "merged": 0, "invalid": 0, "duplicate_raw": 5953, "spam": 113, "spam_by_rule": {"virtual_card_ad": 15, "cracked_app": 94, "setup_guide": 4}, "added_per_source": {}, "total_cards": 17789}
+snapshot sha256: 2a5618ddbdeb0bfc7b7c3a9fcaa1eee2864f553284fbd3330ab266a6e33c2f6f
+
+Official snapshot data/snapshot/cards.jsonl.gz sha256: 00f27aa980571e419ae16d14940c97ff99510c85736ca2c48c015d6e236f9b90
+
+== stats of data/snapshot/cards.jsonl.gz
+| Source | Cards | Share | Published min | Published max | No date | < 40 chars |
+|---|---|---|---|---|---|---|
+| github | 5172 | 29.1% | 2024-01-03 | 2026-12-04 | 0 | 112 |
+| hackernews | 11945 | 67.1% | 2008-02-07 | 2026-12-08 | 0 | 90 |
+| yc | 672 | 3.8% | 2025-02-14 | 2026-11-09 | 0 | 5 |
+| **total** | **17789** | | | | | |
+
+- cards on 2+ platforms: 101
+- PII check: cards with an e-mail address left: 0; with an @user / u/user mention left: 0
+- spam check: cards that the shared spam filter would still drop: 0
+- largest source: hackernews (67.1% of cards)
