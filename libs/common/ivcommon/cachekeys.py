@@ -11,6 +11,7 @@ KINDS = {
     "verdict": (
         "idea_text",
         "profile_version",
+        "profile",  # the content too: every user starts at version 1, so the version alone mixes users up
         "profile_weights_version",
         "rubric_set_version",
         "engine_version",

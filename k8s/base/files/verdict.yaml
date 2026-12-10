@@ -11,4 +11,4 @@ evidence_gate: {min_sources: 3, min_platforms: 2}
 duplicate_gate: {min_differentiation_to_override: 3.0}
 challenge: {score_penalty_per_objection: 0.5, max_penalty: 1.0, confidence_penalty_per_objection: 0.1}
 sensitivity: {weight_change: 0.20, score_change: 1.0}
-whatif: {step: 0.5, prefer_stable: true, max_options: 3}
+whatif: {step: 0.5, prefer_stable: true, max_options: 3, min_effort_hours: 40, min_scope_share: 0.4, max_hours_per_week: 80, max_changes: 3}

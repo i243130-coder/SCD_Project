@@ -1,5 +1,5 @@
 """Generates k8s/base/*.yaml (committed). Re-run after changing a module list:  python k8s/generate.py
-Every workload: probes, requests/limits (start values; TODO(human): set from `kubectl top` measurements),
+Every workload: probes, requests/limits (from `kubectl top`, docs/report/resources.md),
 non-root + read-only root FS, pinned image `registry/<module>:<sha>` (set by scripts/deploy.sh), RollingUpdate
 maxUnavailable 0 / maxSurge 1, envFrom ConfigMaps/Secrets, no localhost."""
 
@@ -17,18 +17,58 @@ TAG = "set-by-deploy"
 SERVICES: dict[str, dict] = {
     "gateway": {"replicas": 2, "tier": "edge"},
     "profile": {},
-    "orchestrator": {"cm": ["budgets"]},
-    "tools": {"cm": ["tools-allowlist"]},
-    "kb": {"data": True},
-    "analyst": {"data": True},
+    "orchestrator": {
+        "cm": ["budgets"],
+        "res": ({"cpu": "100m", "memory": "96Mi"}, {"cpu": "1", "memory": "256Mi"}),
+    },
+    # memory: the YC file is sanitised in one piece
+    "tools": {
+        "cm": ["tools-allowlist", "model-config"],
+        "res": ({"cpu": "50m", "memory": "96Mi"}, {"cpu": "500m", "memory": "512Mi"}),
+    },
+    "scouts": {"raw": True},  # on-demand scouting (POST /scout); the scheduled scouts are CronJobs
+    "kb": {"data": True, "res": ({"cpu": "100m", "memory": "256Mi"}, {"cpu": "1", "memory": "512Mi"})},
+    # clustering the full card set (TF-IDF + SVD + KMeans) needs far more memory than serving requests
+    "analyst": {"data": True, "res": ({"cpu": "100m", "memory": "512Mi"}, {"cpu": "1", "memory": "1Gi"})},
     "ideation": {},
     "validators": {},
-    "scorer": {"res": ({"cpu": "1", "memory": "2Gi"}, {"cpu": "2", "memory": "3Gi"}), "model": True},
+    # measured with the rule backend (40 Mi); raise the request to 2Gi when SCORER_BACKEND=gguf loads the model
+    "scorer": {"res": ({"cpu": "100m", "memory": "256Mi"}, {"cpu": "2", "memory": "3Gi"}), "model": True},
     "verdict": {"replicas": 2, "cm": ["verdict-config"]},
     "critic": {},
     "agentops": {"traces": True},
     "ui": {"tier": "ui", "port": 8080, "probe": "/"},
 }
+
+# The fine-tuned model's release asset and its sha256 (both public). Fill in and re-run this file after training.
+MODEL = {"MODEL_URL": "", "MODEL_SHA256": ""}
+
+# Which keys of the Secret `app-secrets` each workload gets, as {env name: key}. Nothing else reaches the container.
+# The provider's LLM key stays in M5; the LLM callers authenticate to M5's proxy with the internal token.
+TOKEN = {"INTERNAL_TOKEN": "INTERNAL_TOKEN"}
+DB = {"POSTGRES_PASSWORD": "POSTGRES_PASSWORD"}
+LLM_CALLER = TOKEN | {"HOSTED_MODEL": "HOSTED_MODEL"}
+SECRET_KEYS: dict[str, dict[str, str]] = {
+    "ui": {},
+    "gateway": TOKEN | {"JWT_SECRET": "JWT_SECRET"},
+    "profile": TOKEN | DB,
+    "kb": TOKEN | DB,
+    "tools": TOKEN | {k: k for k in ("LLM_API_KEY", "HOSTED_MODEL", "GITHUB_TOKEN", "PRODUCTHUNT_TOKEN")},
+    "ideation": LLM_CALLER,
+    "scorer": LLM_CALLER,
+    "critic": LLM_CALLER,
+}
+REQUIRED = {"INTERNAL_TOKEN", "JWT_SECRET", "POSTGRES_PASSWORD"}
+
+
+def secret_env(keys: dict[str, str]) -> list[dict]:
+    return [
+        {
+            "name": env,
+            "valueFrom": {"secretKeyRef": {"name": "app-secrets", "key": k, "optional": k not in REQUIRED}},
+        }
+        for env, k in keys.items()
+    ]
 
 
 def dump(name: str, docs: list[dict]) -> None:
@@ -48,11 +88,10 @@ def security() -> dict:
 
 def container(name: str, cfg: dict) -> dict:
     port = cfg.get("port", 8000)
-    req, lim = cfg.get("res", ({"cpu": "100m", "memory": "128Mi"}, {"cpu": "500m", "memory": "256Mi"}))
+    req, lim = cfg.get("res", ({"cpu": "50m", "memory": "96Mi"}, {"cpu": "500m", "memory": "256Mi"}))
     env_from = [
         {"configMapRef": {"name": "service-urls"}},
         {"configMapRef": {"name": "common-config"}},
-        {"secretRef": {"name": "app-secrets", "optional": True}},
     ]
     env_from += [{"configMapRef": {"name": c}} for c in cfg.get("cm", []) if c != "verdict-config" and c != "budgets"]
     mounts = [{"name": "tmp", "mountPath": "/tmp"}]
@@ -62,6 +101,8 @@ def container(name: str, cfg: dict) -> dict:
         mounts.append({"name": "budgets", "mountPath": "/config/budgets.yaml", "subPath": "budgets.yaml"})
     if cfg.get("data"):
         mounts.append({"name": "snapshot", "mountPath": "/data/snapshot", "readOnly": True})
+    if cfg.get("raw"):
+        mounts.append({"name": "raw", "mountPath": "/data/raw"})
     if cfg.get("traces"):
         mounts.append({"name": "traces", "mountPath": "/traces"})
     if cfg.get("model"):
@@ -89,8 +130,20 @@ def container(name: str, cfg: dict) -> dict:
             {"name": "tmp", "mountPath": "/tmp"},
             {"name": "nginx-conf", "mountPath": "/usr/share/nginx/html/runtime"},
         ]
+    if name == "gateway":
+        # Only ingress-nginx and the UI can reach this pod (NetworkPolicy) and nginx overwrites X-Forwarded-For, so it is
+        # safe to trust it. Without it every user shares the ingress pod's IP, and so one login rate limit.
+        c["env"] = [{"name": "FORWARDED_ALLOW_IPS", "value": "*"}]
+    if name == "analyst":
+        # one CPU: without this the maths library starts a thread per host core and they throttle each other
+        c["env"] = [{"name": "OMP_NUM_THREADS", "value": "1"}, {"name": "OPENBLAS_NUM_THREADS", "value": "1"}]
     if name == "scorer":
         c["env"] = [{"name": "SCORER_BACKEND", "value": "rule"}, {"name": "MODEL_PATH", "value": "/models/scorer.gguf"}]
+    keys = SECRET_KEYS.get(name, TOKEN)
+    if keys is LLM_CALLER:
+        c["env"] = [*c.get("env", []), {"name": "LLM_BASE_URL", "value": "http://tools:8000/llm/v1"}]
+    if keys:
+        c["env"] = [*c.get("env", []), *secret_env(keys)]
     return c
 
 
@@ -102,6 +155,8 @@ def volumes(cfg: dict, name: str) -> list[dict]:
         v.append({"name": "budgets", "configMap": {"name": "budgets"}})
     if cfg.get("data"):
         v.append({"name": "snapshot", "persistentVolumeClaim": {"claimName": "card-snapshot"}})
+    if cfg.get("raw"):
+        v.append({"name": "raw", "persistentVolumeClaim": {"claimName": "scout-raw"}})
     if cfg.get("traces"):
         v.append({"name": "traces", "persistentVolumeClaim": {"claimName": "agentops-traces"}})
     if cfg.get("model"):
@@ -167,7 +222,7 @@ def statefulset(
         "ports": [{"containerPort": port}],
         "env": env,
         "volumeMounts": [{"name": "data", "mountPath": mount}],
-        "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}, "limits": {"cpu": "1", "memory": "1Gi"}},
+        "resources": {"requests": {"cpu": "100m", "memory": "320Mi"}, "limits": {"cpu": "2", "memory": "1Gi"}},
         "securityContext": {"runAsNonRoot": True, "runAsUser": user, "allowPrivilegeEscalation": False},
     }
     if args:
@@ -212,6 +267,7 @@ def job_spec(
     mounts: list[dict] | None = None,
     vols: list[dict] | None = None,
     env_from: bool = True,
+    keys: dict[str, str] | None = None,
 ) -> dict:
     c = {
         "name": name,
@@ -220,10 +276,10 @@ def job_spec(
         "envFrom": [
             {"configMapRef": {"name": "service-urls"}},
             {"configMapRef": {"name": "common-config"}},
-            {"secretRef": {"name": "app-secrets", "optional": True}},
         ]
         if env_from
         else [],
+        "env": secret_env(keys or {}),
         "resources": {"requests": {"cpu": "100m", "memory": "128Mi"}, "limits": {"cpu": "500m", "memory": "512Mi"}},
         "securityContext": security(),
         "volumeMounts": [{"name": "tmp", "mountPath": "/tmp"}, *(mounts or [])],
@@ -271,6 +327,7 @@ def main() -> None:
                     "POSTGRES_USER": "ideas",
                     "POSTGRES_PORT": "5432",
                     "KB_SNAPSHOT": "/data/snapshot/cards.jsonl.gz",
+                    "KB_BACKEND": "postgres",
                     "TRACE_DIR": "/traces",
                     "DRIFT_DIR": "/traces/drift",
                     "UI_ORIGIN": "",
@@ -283,8 +340,16 @@ def main() -> None:
                 "metadata": {"name": "tools-allowlist", "namespace": NS},
                 "data": {
                     "ALLOWED_DOMAINS": "hacker-news.firebaseio.com,hn.algolia.com,api.github.com,api.producthunt.com,"
-                    "www.ycombinator.com,oauth.reddit.com,www.reddit.com"
+                    "yc-oss.github.io,oauth.reddit.com,www.reddit.com",
+                    # hosted model behind M5's /llm proxy (Groq free tier, decision record 0005)
+                    "LLM_UPSTREAM_URL": "https://api.groq.com/openai/v1",
                 },
+            },
+            {
+                "apiVersion": "v1",
+                "kind": "ConfigMap",
+                "metadata": {"name": "model-config", "namespace": NS},
+                "data": MODEL,
             },
         ],
     )
@@ -298,7 +363,7 @@ def main() -> None:
                 "type": "Opaque",
                 "stringData": {
                     # non-secret defaults for the Groq free tier (decision record 0005); the key itself stays CHANGE_ME
-                    **{"LLM_BASE_URL": "https://api.groq.com/openai/v1", "HOSTED_MODEL": "openai/gpt-oss-20b"},
+                    **{"HOSTED_MODEL": "openai/gpt-oss-20b"},
                     **{
                         k: "CHANGE_ME"
                         for k in (
@@ -308,8 +373,6 @@ def main() -> None:
                             "LLM_API_KEY",
                             "GITHUB_TOKEN",
                             "PRODUCTHUNT_TOKEN",
-                            "REDDIT_CLIENT_ID",
-                            "REDDIT_CLIENT_SECRET",
                         )
                     },
                 },
@@ -355,7 +418,11 @@ def main() -> None:
                 "qdrant",
                 "qdrant/qdrant:v1.12.4",
                 6333,
-                [],
+                [
+                    # the image's default directory is not writable for a non-root user
+                    {"name": "QDRANT__STORAGE__SNAPSHOTS_PATH", "value": "/qdrant/storage/snapshots"},
+                    {"name": "QDRANT__STORAGE__TEMP_PATH", "value": "/qdrant/storage/tmp"},
+                ],
                 "/qdrant/storage",
                 "2Gi",
                 probe={"httpGet": {"path": "/readyz", "port": 6333}, "periodSeconds": 10},
@@ -400,13 +467,39 @@ def main() -> None:
                     "jobTemplate": {
                         "spec": {
                             "template": job_spec(
-                                "scout", "scouts", ["python", "-m", "src.main", "--source", src], "scouts", raw_m, raw_v
+                                "scout",
+                                "scouts",
+                                ["python", "-m", "src.main", "--source", src],
+                                "scout-job",
+                                raw_m,
+                                raw_v,
+                                keys=TOKEN,
                             )
                         }
                     },
                 },
             }
         )
+    # ingestion = two steps in one pod: merge the raw items into the card snapshot (init container), then write the
+    # snapshot to Postgres + Qdrant and refresh the KB, the analyst and the drift report (kb image, src/publish.py)
+    ingest_pod = job_spec(
+        "ingestion", "ingestion", ["python", "-m", "src.ingest"], "ingestion", raw_m + snap_m, raw_v + snap_v
+    )
+    publish_pod = job_spec(
+        "publish", "kb", ["python", "-m", "src.publish"], "ingestion", snap_m, snap_v, keys=TOKEN | DB
+    )
+    load_job = {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "metadata": {"name": "publish-snapshot", "namespace": NS},
+        "spec": {"backoffLimit": 3, "ttlSecondsAfterFinished": 86400, "template": publish_pod},
+    }
+    copy_pod = {"apiVersion": "v1", "kind": "Pod"} | job_spec(
+        "copy", "kb", ["sleep", "3600"], "snapshot-copy", snap_m, snap_v, env_from=False
+    )
+    copy_pod["metadata"] |= {"name": "snapshot-copy", "namespace": NS}  # used and deleted by scripts/load_snapshot.sh
+    ingest_pod["spec"]["initContainers"] = ingest_pod["spec"]["containers"]
+    ingest_pod["spec"]["containers"] = publish_pod["spec"]["containers"]
     crons.append(
         {
             "apiVersion": "batch/v1",
@@ -415,48 +508,16 @@ def main() -> None:
             "spec": {
                 "schedule": "0 4 * * *",
                 "concurrencyPolicy": "Forbid",
-                "jobTemplate": {
-                    "spec": {
-                        "template": job_spec(
-                            "ingestion",
-                            "ingestion",
-                            ["python", "-m", "src.ingest"],
-                            "ingestion",
-                            raw_m + snap_m,
-                            raw_v + snap_v,
-                        )
-                    }
-                },
-            },
-        }
-    )
-    crons.append(
-        {
-            "apiVersion": "batch/v1",
-            "kind": "CronJob",
-            "metadata": {"name": "analyst-recompute", "namespace": NS},
-            "spec": {
-                "schedule": "30 4 * * *",
-                "jobTemplate": {
-                    "spec": {
-                        "template": job_spec(
-                            "recompute",
-                            "evaluation",
-                            [
-                                "python",
-                                "-c",
-                                "import httpx,os;[httpx.post(os.environ[k]+p,timeout=60) for k,p in "
-                                "(('KB_URL','/reload'),('ANALYST_URL','/recompute'))]",
-                            ],
-                            "recompute",
-                        )
-                    }
-                },
+                "jobTemplate": {"spec": {"template": ingest_pod}},
             },
         }
     )
     dump("cronjobs.yaml", crons)
     (BASE / "jobs").mkdir(exist_ok=True)
+    (BASE / "jobs" / "snapshot-copy-pod.yaml").write_text(yaml.safe_dump(copy_pod, sort_keys=False))
+    (BASE / "jobs" / "publish-snapshot-job.yaml").write_text(yaml.safe_dump(load_job, sort_keys=False))
+    eval_pod = job_spec("eval", "evaluation", ["python", "-m", "src.harness"], "evaluation")
+    eval_pod["spec"]["restartPolicy"] = "Never"  # OnFailure deletes the failed pod, and its log with it
     (BASE / "jobs" / "eval-job.yaml").write_text(
         yaml.safe_dump(
             {
@@ -466,7 +527,7 @@ def main() -> None:
                 "spec": {
                     "backoffLimit": 0,
                     "ttlSecondsAfterFinished": 86400,
-                    "template": job_spec("eval", "evaluation", ["python", "-m", "src.harness"], "evaluation"),
+                    "template": eval_pod,
                 },
             },
             sort_keys=False,
@@ -475,15 +536,13 @@ def main() -> None:
     imp = job_spec(
         "model-import",
         "evaluation",
-        [
-            "python",
-            "-c",
-            "import os,urllib.request;urllib.request.urlretrieve(os.environ['MODEL_URL'],'/models/scorer.gguf')",
-        ],
+        ["python", "-m", "src.model_import"],
         "model-import",
         [{"name": "models", "mountPath": "/models"}],
         [{"name": "models", "persistentVolumeClaim": {"claimName": "scorer-models"}}],
+        keys=TOKEN,
     )
+    imp["spec"]["containers"][0]["envFrom"].append({"configMapRef": {"name": "model-config"}})
     (BASE / "jobs" / "model-import-job.yaml").write_text(
         yaml.safe_dump(
             {
@@ -640,51 +699,6 @@ def main() -> None:
                                 }
                             }
                         ],
-                        "ports": [{"protocol": "TCP", "port": 443}, {"protocol": "TCP", "port": 80}],
-                    }
-                ],
-            },
-        ),
-        "allow-model-import.yaml": np(
-            "allow-model-import",
-            {
-                "podSelector": {"matchLabels": {"app": "model-import"}},
-                "policyTypes": ["Egress"],
-                "egress": [
-                    {
-                        "to": [
-                            {
-                                "ipBlock": {
-                                    "cidr": "0.0.0.0/0",
-                                    "except": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
-                                }
-                            }
-                        ],
-                        "ports": [{"protocol": "TCP", "port": 443}],
-                    }
-                ],
-            },
-        ),
-        # LLM egress: the hosted model is a public HTTPS API (Groq, decision record 0005). Only the three LLM-calling
-        # services (ideation, scorer, critic) may open HTTPS to public addresses; private ranges stay blocked.
-        # Everything else stays blocked from the internet; M5 (tools) remains the only service with general egress.
-        "allow-llm-egress.yaml": np(
-            "allow-llm-egress",
-            {
-                "podSelector": {
-                    "matchExpressions": [{"key": "app", "operator": "In", "values": ["ideation", "scorer", "critic"]}]
-                },
-                "policyTypes": ["Egress"],
-                "egress": [
-                    {
-                        "to": [
-                            {
-                                "ipBlock": {
-                                    "cidr": "0.0.0.0/0",
-                                    "except": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
-                                }
-                            }
-                        ],
                         "ports": [{"protocol": "TCP", "port": 443}],
                     }
                 ],
@@ -701,6 +715,9 @@ def main() -> None:
             },
         ),
     }
+    for old in (BASE / "networkpolicies").glob("*.yaml"):
+        if old.name not in pols:
+            old.unlink()
     for f, d in pols.items():
         (BASE / "networkpolicies" / f).write_text(yaml.safe_dump(d, sort_keys=False))
     resources = [
@@ -732,7 +749,7 @@ def main() -> None:
     )
     ov = Path(__file__).parent / "overlays" / "test"
     ov.mkdir(parents=True, exist_ok=True)
-    mods = [*SERVICES, "scouts", "ingestion", "evaluation"]
+    mods = [*SERVICES, "ingestion", "evaluation"]
     (ov / "kustomization.yaml").write_text(
         yaml.safe_dump(
             {

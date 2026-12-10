@@ -1,0 +1,39 @@
+# I: load test with the HorizontalPodAutoscaler watching (gateway 2 to 5 replicas at 70% CPU)
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:43:30 +0500   image tag: 9645f4e   No LLM key: rule/template backends.
+# command: python load.py (kept outside the repo; uses scripts/e2e_test.py's User): 8 throwaway example.com users validate
+# in a loop + 24 clients hit /api/health, for 110 s, through the ingress. HPA sampled every ~10 s with kubectl get hpa.
+
+$ kubectl -n idea-validator get hpa
+NAME      REFERENCE            TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+gateway   Deployment/gateway   cpu: 13%/70%   2         5         2          24h
+
+== HPA during the load (time name target current/target min max replicas)
+19:43:32 gateway cpu: 13%/70% 2 5 2
+19:43:42 gateway cpu: 16%/70% 2 5 2
+19:43:53 gateway cpu: 732%/70% 2 5 2
+19:44:04 gateway cpu: 732%/70% 2 5 2
+19:44:15 gateway cpu: 995%/70% 2 5 4
+19:44:26 gateway cpu: 895%/70% 2 5 5
+19:44:38 gateway cpu: 895%/70% 2 5 5
+19:44:50 gateway cpu: 839%/70% 2 5 5
+19:45:02 gateway cpu: 814%/70% 2 5 5
+19:45:13 gateway cpu: 792%/70% 2 5 5
+19:45:25 gateway cpu: 792%/70% 2 5 5
+19:45:36 gateway cpu: 739%/70% 2 5 5
+19:45:46 gateway cpu: 224%/70% 2 5 5
+19:45:57 gateway cpu: 224%/70% 2 5 5
+19:46:08 gateway cpu: 16%/70% 2 5 5
+19:46:19 gateway cpu: 12%/70% 2 5 5
+19:46:29 gateway cpu: 12%/70% 2 5 5
+19:46:40 gateway cpu: 11%/70% 2 5 5
+19:46:50 gateway cpu: 12%/70% 2 5 5
+19:47:01 gateway cpu: 11%/70% 2 5 5
+19:47:12 gateway cpu: 11%/70% 2 5 5
+
+== load result
+110 s, 8 users validating in a loop + 24 clients on /health: 35 runs done, median 22.2s max 33.8s (includes 2 s polling); 39390 health requests; errors 0 []
+
+$ kubectl -n idea-validator get deploy gateway
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+gateway   5/5     5            5           24h

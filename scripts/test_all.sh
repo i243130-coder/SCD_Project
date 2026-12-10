@@ -7,7 +7,7 @@ export TRACE_STDOUT=0
 fail=0
 for d in services/verdict services/gateway services/profile services/orchestrator services/scouts services/tools \
          services/kb services/analyst services/ideation services/validators services/scorer services/critic \
-         services/agentops jobs/ingestion jobs/finetune eval/retrieval eval/behaviour; do
+         services/agentops jobs/ingestion jobs/finetune eval/retrieval eval/behaviour eval/tests; do
   if [ -d "$d" ]; then
     echo "== $d"
     "$PY" -m pytest "$d" -q -p no:cacheprovider || fail=1

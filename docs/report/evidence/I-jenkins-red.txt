@@ -1,0 +1,58 @@
+# I: Jenkins job idea-validator, build 13, deliberately RED (result FAILURE), console saved 2026-12-09 19:07:00 +0500
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# Source: throwaway clone iv-jenkins-src, commit 1e3554a = 9186a22 + a patch in k8s/overlays/test that sets BAD_RELEASE=true on the gateway
+# (its /ready then returns 503, as described in docs/screenshots/captions.md). Triggered by pollSCM. No LLM key: rule/template backends.
+# Expected: Deploy stage times out on the gateway rollout, Smoke is skipped, the post-failure step runs rollback_if_needed.sh,
+# which restores the last good release (9186a22, from ConfigMap last-good-release) for every service.
+# Fetched with: curl -u admin:*** http://localhost:8081/job/idea-validator/13/consoleText  (full console 1950 lines; credentials masked **** by Jenkins)
+# Console trimmed to stage markers, the deploy, the failure and the rollback:
+Started by an SCM change
+Checking out Revision 1e3554a32b8f2db0637476566dcb1961cfc363d9 (refs/remotes/origin/main)
+[Pipeline] { (Declarative: Checkout SCM)
+[Pipeline] { (Checkout)
+[2026-12-09T14:01:40.664Z] Checking out Revision 1e3554a32b8f2db0637476566dcb1961cfc363d9 (refs/remotes/origin/main)
+[Pipeline] { (Build)
+[2026-12-09T14:01:41.147Z] + ./scripts/build_images.sh 1e3554a
+[Pipeline] { (Push)
+[2026-12-09T14:02:01.826Z] + ./scripts/push_images.sh 1e3554a
+[Pipeline] { (Deploy)
+[2026-12-09T14:02:18.445Z] + ./scripts/deploy.sh 1e3554a
+[2026-12-09T14:02:25.947Z] Waiting for deployment "gateway" rollout to finish: 1 out of 2 new replicas have been updated...
+[2026-12-09T14:05:38.273Z] error: timed out waiting for the condition
+[Pipeline] { (Smoke)
+Stage "Smoke" skipped due to earlier failure(s)
+[Pipeline] { (Eval)
+Stage "Eval" skipped due to earlier failure(s)
+[Pipeline] { (Declarative: Post Actions)
+[2026-12-09T14:05:39.385Z] + ./scripts/rollback_if_needed.sh
+[2026-12-09T14:05:39.386Z] restoring release 9186a22 for all services
+[2026-12-09T14:05:48.637Z] deployment "gateway" successfully rolled out
+[2026-12-09T14:05:51.932Z] deployment "ui" successfully rolled out
+[2026-12-09T14:06:04.288Z] deployment "profile" successfully rolled out
+[2026-12-09T14:06:04.288Z] deployment "orchestrator" successfully rolled out
+[2026-12-09T14:06:04.288Z] deployment "tools" successfully rolled out
+[2026-12-09T14:06:04.288Z] deployment "scouts" successfully rolled out
+[2026-12-09T14:06:12.566Z] deployment "kb" successfully rolled out
+[2026-12-09T14:06:21.694Z] deployment "analyst" successfully rolled out
+[2026-12-09T14:06:21.945Z] deployment "ideation" successfully rolled out
+[2026-12-09T14:06:21.945Z] deployment "validators" successfully rolled out
+[2026-12-09T14:06:22.196Z] deployment "scorer" successfully rolled out
+[2026-12-09T14:06:22.196Z] deployment "verdict" successfully rolled out
+[2026-12-09T14:06:22.446Z] deployment "critic" successfully rolled out
+[2026-12-09T14:06:22.446Z] deployment "agentops" successfully rolled out
+[2026-12-09T14:06:22.491Z] Release failed: every service was put back on the last good release
+ERROR: script returned exit code 1
+Finished: FAILURE
+
+== cluster after build 13: 19:07:01
+$ kubectl -n idea-validator get deploy -o jsonpath=...image... | sort | uniq -c
+       14 9186a22 (tag)
+  gateway pods with BAD_RELEASE in their env: 0
+  /api/health through the ingress: 200
+
+== afterwards the bad commit was removed from the throwaway clone (main reset to 9186a22); build 14 then ran green again:
+  Checking out Revision 9186a226795be45a70557b24d3eefcc0d7aeab00 (refs/remotes/origin/main)
+  [2026-12-09T14:07:52.520Z] Checking out Revision 9186a226795be45a70557b24d3eefcc0d7aeab00 (refs/remotes/origin/main)
+  [2026-12-09T14:09:09.387Z] smoke ok: run_05d16152b8
+  [2026-12-09T14:09:09.387Z] last good release: 9186a22
+  Finished: SUCCESS

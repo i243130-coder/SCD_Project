@@ -1,0 +1,130 @@
+Spam audit, 2026-12-08, raw items de-duplicated by (source, external_id): 18267 {'github': 5285, 'hackernews': 12282, 'yc': 700}
+Command: docker run ... python <audit script> (reads data/raw/*.jsonl; code: libs/common/ivcommon/spam.py); counts and public repo URLs only, no text.
+
+Dropped per rule (GitHub items): {'virtual_card_ad': 15, 'cracked_app': 94, 'setup_guide': 4} total 113 of 5285 GitHub items
+Dropped from hackernews/yc items: 0
+Old filter ('for Windows 10/11' alone) matched 97 items; the new cracked_app rule needs the description to start with the repo name and drops 94.
+Items the old filter dropped and the new one keeps (read by the agent: real projects): ['Akhilesh-Varute/Nock', 'quangtruong2003/SmoothScroll', 'AdEx-Partners-DE/OpenNiri-Windows']
+Near misses kept (GitHub items mentioning Windows 10/11, setup guide, VCC, virtual card, USDT or top-up but not dropped): 14
+  agent read all of them: real projects (window/taskbar tools, LLM gateways with 'top-up', docs repos). Examples: ['hypit-ai/hypitoken', 'DayuanJiang/PecoFence', 'chrisblattman/claudeblattman', 'Yottaflatrack/ExplorerPatcher', 'exuupery/island', 'ximizhou/convenient_window_free', 'Akhilesh-Varute/Nock', 'quangtruong2003/SmoothScroll', 'techreyy/ReyLand', 'QuiteAFancyEmerald/Slate-Desktop-for-Windows-11', 'crazy-rabbit-software/themia', 'Jason-Cyr/ai-agent-workflow']
+
+False-positive check: all 19 setup_guide + virtual_card_ad hits and the 3 old-filter-only items were read by the agent; no real project among the dropped. Not an exhaustive human review: the list below is for a human to skim.
+
+[virtual_card_ad] 15
+https://github.com/DanyellSpizzirri42399/coregold-usdt-vcc-ai-platform-safety-reviews-payment-hygiene-guide
+https://github.com/DouglasLafortune7668/coregold-usdt-vcc-global-ai-standards-team-saas-procurement-guide
+https://github.com/MarchelloBruckman875170/virtual-card-usdt-cross-border-ai-ecommerce-saas-applepay
+https://github.com/annadeters-gif/coregold-usdt-vcc-unified-rules-cross-border-compliance-guide
+https://github.com/bazongotalato-cyber/coregold-usdt-vcc-us-uk-saas-expansion-ads-billing-guide
+https://github.com/dsolobalani-bot/-coregold-saas-pass
+https://github.com/geraldtrure-create/coregold-usdt-vcc-vertical-ai-saas-high-ticket-subscription-guide
+https://github.com/ingridha894-ship-it/coregold-usdt-vcc-llmjacking-malicious-extensions-protection-guide
+https://github.com/laurencianaadina-gif/coregold-usdt-vcc-openai-gpt6-billing-bypass-guide
+https://github.com/lepatjing828-beep/coregold-usdt-vcc-professional-vertical-ai-saas-procurement-guide
+https://github.com/livrospoderosospro-prog/coregold-usdt-vcc-virtual-card-apple-pay-google-pay-global-subscriptions-guide
+https://github.com/nintendoitsaso-wq/coregold-usdt-vcc-78-ai-international-standards-team-procurement-guide
+https://github.com/tankfnmb-droid/CoreGold---Virtual-Card-Engine-for-Indie-Hackers-Micro-SaaS-Builders
+https://github.com/xiyasunny-blip/coregold-usdt-vcc-vertical-clinical-professional-ai-saas-guide
+https://github.com/zeusolimpiano749-bot/coregold-payment-toolkit-Disposable-Virtual-Cards-for-Global-SaaS-Ad-Spend
+
+[cracked_app] 94
+https://github.com/GUOK7537/newfangled-elevate
+https://github.com/OliviaGoel48/trae-ide
+https://github.com/PrakashTeam99/mobaxterm
+https://github.com/Prasetyo-santos1996/u-he-repro-1
+https://github.com/Proxylab2001/reclass-net
+https://github.com/Proxywarm/kilohearts-faturator
+https://github.com/Rainstudio721/codium-ai-2026
+https://github.com/RizkiM4rtins66/mcdsp-e670-v7
+https://github.com/RizkiM4rtins66/mcdsp-fb-6500-v7
+https://github.com/Robert-azevedo-44/wezterm
+https://github.com/Roberts-wei-60/continue-dev-pro-2026
+https://github.com/Ruslanwang90/proseries-tax-2026
+https://github.com/Ruslanxue/putty
+https://github.com/Russellmehta28/antares-auto-key-2
+https://github.com/Sah1nmichael05/sandra-platinum-2026
+https://github.com/Saurabh-digital/cmder
+https://github.com/SaurabhOnline1996/hyperx-ngenuity
+https://github.com/Saxena8936/wirecast-pro-16
+https://github.com/ShashankIo58/fl-studio-24-producer
+https://github.com/Stackweb38/softube-tape
+https://github.com/Tafeng05/goodhertz-tiltshift
+https://github.com/Totaylor90/mcdsp-c670-v7
+https://github.com/Tukowalczyk/speccy-pro-2026
+https://github.com/Williamgao43/polyverse-gatekeeper
+https://github.com/ZainabMoreira/burp-suite-pro-2026
+https://github.com/greenteamsky/mem-labs-2026
+https://github.com/hubscripttrue7044/newfangled-equivocate
+https://github.com/kirill-pro4575/hasselblad-phocus-3
+https://github.com/liangwesley/pika-labs-2-1
+https://github.com/long-craft-data/opus-clip-pro-2026
+https://github.com/moonshortscript/goodhertz-lossy
+https://github.com/moraleszhen/labview-2026
+https://github.com/nunes1545/openscad
+https://github.com/okanvargas06/craft-docs-pro
+https://github.com/oldclistar94/dassault-abaqus
+https://github.com/oleggroup3732/forklift-4
+https://github.com/olegpatel1987/noteplan-4
+https://github.com/olgadesign04/mathworks-simscape
+https://github.com/omkardev403/fnm-node-manager
+https://github.com/pablobhatia637/upnote-sync
+https://github.com/patricianugroho/zettlr
+https://github.com/patrku/mathworks-polyspace
+https://github.com/payne-mohan/cryengine-5
+https://github.com/philipcastro5822/u-he-presswerk
+https://github.com/pratamadiana/on1-nosync
+https://github.com/price105/dropit-filer
+https://github.com/queryeast42/dynalist
+https://github.com/queryhub2005/nemetschek-vectorworks
+https://github.com/r4ymondhuang2007/typora-pro
+https://github.com/rahbar7/bbedit-15
+https://github.com/rain-light-link6808/standard-notes-plus
+https://github.com/rainflux1998/worknc-2024
+https://github.com/rakeshs2001/crystaldiskmark-9
+https://github.com/riverstudio29/freepik-ai-pro-2026
+https://github.com/riversystems37/nemetschek-allplan
+https://github.com/robertomoore/drake-tax-2026
+https://github.com/rochatushar/goodhertz-tupe
+https://github.com/rocksolutions8203/ecamm-live
+https://github.com/rogerborisov/procreate-pocket-companion
+https://github.com/rogercelik/altair-hyperworks
+https://github.com/saadhall941/mem-ai-labs
+https://github.com/sandmed1a/u-he-tyrell-n6
+https://github.com/sandplus23/graphisoft-bimx
+https://github.com/sandratech1989/edgecam
+https://github.com/sarah4dams/surfcam-2024
+https://github.com/sarikanunes/ia-writer-pro
+https://github.com/sdkpa1650/dxo-pure-raw-4
+https://github.com/selimnaidu/polyverse-i-wish
+https://github.com/sergey-group1/comsol-multiphysics
+https://github.com/servercodesmall/uberduck-pro-2026
+https://github.com/shashanks44/play-ht-pro-2026
+https://github.com/sheikhdorothy2004/audified-u78-saturator
+https://github.com/shellsolutions83/alibre-atom-3d-2026
+https://github.com/shirleymendes/xmind-pro-2024
+https://github.com/short-craft-bird-6/workflowy
+https://github.com/shortsoft03/game-maker-studio-2
+https://github.com/skypro87/transmit-5
+https://github.com/slow-flux-ide/altair-inspire
+https://github.com/snowwood1997/murf-ai-pro-2026
+https://github.com/sofalej1/voicemod-studio-2026
+https://github.com/sriniv4sdigital04/focuswriter
+https://github.com/stackmedia65/windsurf-ide
+https://github.com/stephenguo932/antares-auto-tune-slim
+https://github.com/timurbailey/tabnine-pro-2026
+https://github.com/tree-kernel-west-02/v-ray-7
+https://github.com/vadpint/devcontainer-studio-2026
+https://github.com/vladimirl620/polyverse-manipulator
+https://github.com/walkerjoko/lovo-ai-pro-2026
+https://github.com/wolftechrepo/reclass-net
+https://github.com/wozniakandres/endnote-21
+https://github.com/ydang186/newfangled-saturate
+https://github.com/yuri-sethi698/lacerte-tax-2026
+https://github.com/zacharybhatt/zed-ide-pro-2026
+https://github.com/zaytsevnicholas831/orbstack-pro-2026
+
+[setup_guide] 4
+https://github.com/Timskull/Postbox-Windows-Setup-Guide
+https://github.com/edermarquesdias-cpu/Mailbird-Windows-Setup-Guide
+https://github.com/israelmartinsda244-ux/Babbel-Language-Setup-Guide
+https://github.com/pantherstailoring1-boop/Logseq-Outliner-Notes-Guide

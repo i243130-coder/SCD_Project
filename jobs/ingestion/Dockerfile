@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Build context = repo root:  docker build -f jobs/ingestion/Dockerfile -t $REGISTRY/ingestion:$(git rev-parse --short HEAD) .
 FROM python:3.12.7-slim-bookworm AS build
 WORKDIR /app

@@ -7,6 +7,8 @@ from typing import Any
 
 from ivcommon.schemas.core import DimensionScore, EvidenceItem, ScoreRequest
 
+from ..features import rank_evidence
+
 ScoreFn = Callable[[ScoreRequest], Awaitable[DimensionScore]]
 
 
@@ -47,6 +49,9 @@ async def score_dim(
             abstained=True,
             extra=extra or {},
         )
+    ev = rank_evidence(dim, idea, ev)
     req = ScoreRequest(rubric=f"{dim}@v1", dimension=dim, idea={"text": idea}, evidence=ev, features=feats)  # type: ignore[arg-type]
     ds = verify(await score_fn(req), ev)
-    return ds.model_copy(update={"features": feats, "extra": {**ds.extra, **(extra or {})}})
+    # a rule that found nothing (None) must not erase a blocker or duplicate the model found
+    found = {k: v for k, v in (extra or {}).items() if v is not None}
+    return ds.model_copy(update={"features": feats, "extra": {**dict.fromkeys(extra or {}), **ds.extra, **found}})

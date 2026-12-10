@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import enum
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -18,10 +19,18 @@ from ..steps.agents import Agents
 from ..steps.budget_guard import BudgetGuard
 from ..steps.calls import AgentFailed, call_agent
 from .base import StateMachine
-from .validate import ValidateContext, ValidateMachine, VState
+from .validate import ValidateContext, ValidateMachine, VState, niche_match, skeptic_evidence, words
 
 MAX_ROUNDS = 3
 VALIDATE_CONCURRENCY = 3
+# a sentence in which somebody asks for something; used when a wish fits no niche
+REQUEST = re.compile(
+    r"\b(is there an? (tool|app|way)|i wish|frustrat\w*|tired of|no good way|struggl\w* (with|to)|painful|"
+    r"looking for an? (tool|app)|hard to)\b",
+    re.I,
+)
+# the author already built it ("Show HN: ...", "I built X because I was frustrated with ..."): not an open request
+BUILT_IT = re.compile(r"^\s*(show|launch) hn\b|\b(i|we)(['’]ve| have)? (just )?(built|made|created|launched)\b", re.I)
 RANK_ORDER = {
     ("GO", "STABLE"): 0,
     ("GO", "BORDERLINE"): 1,
@@ -67,6 +76,15 @@ class DiscoverContext(BaseModel):
     validate_limit: int | None = None  # set when the user declines validating all survivors
     budget: dict[str, Any] = {}
     error: str | None = None
+    notice: str | None = None  # shown with the result, e.g. why the list is empty or comes from other niches
+    widened: bool = False  # the ideas come from all open requests, not from the chosen niches
+
+
+def full_text(idea: dict[str, Any]) -> str:
+    return (
+        f"{idea['title']}: {idea.get('one_liner', '')} Problem: {idea.get('problem', '')}. "
+        f"Customer: {idea.get('customer', '')}."
+    )
 
 
 def rank_key(r: dict[str, Any]) -> tuple[Any, ...]:
@@ -102,7 +120,10 @@ class _ChildAgents:
         )
 
     async def persist_run(self, run_id: str, state: str, context: dict[str, Any]) -> None:
-        return None
+        """Only the finished child is stored: what-if and challenge on a Discover result start from its context."""
+        if state == "DONE":
+            await self._inner.create_run(run_id, context["user_id"], "validate", 0.0)
+            await self._inner.persist_run(run_id, state, context)
 
     async def create_idea(self, user_id: str, text: str, source: str = "own") -> dict[str, Any]:
         return await self._inner.create_idea(user_id, text, "generated")
@@ -148,8 +169,17 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
     async def _call(
         self, name: str, factory: Any, *, kind: str = "tool_call", cost: float = 0.0, input: Any = ""
     ) -> Any:
-        r = await call_agent(name, factory, tracer=self.tracer, emit=self._emit, kind=kind, input=input, timeout_s=30)
-        self.guard.spend(cost_usd=cost)
+        r = await call_agent(
+            name,
+            factory,
+            tracer=self.tracer,
+            emit=self._emit,
+            kind=kind,
+            input=input,
+            timeout_s=30,
+            guard=self.guard,
+            cost=cost,
+        )
         await self._emit("spend", self.guard.snapshot())
         return r
 
@@ -169,24 +199,74 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
         c = self.context
         assert c.profile is not None
         all_n = await self._call("analyst_niches", lambda: self.agents.niches(c.profile, c.niche))  # type: ignore[arg-type]
-        wish = (c.niche or "").lower()
-        interests = {i.lower() for i in c.profile.interests}
+        wish = words(c.niche or "")
+        interests = words(" ".join(c.profile.interests))
 
         def fit(n: dict[str, Any]) -> tuple[int, int, float]:
-            text = (n["name"] + " " + " ".join(n.get("keywords", []))).lower()
-            match = int(bool(wish) and any(w in text for w in wish.split())) * 2 + int(
-                any(i in text for i in interests)
-            )
+            match = 2 * niche_match(n, wish) + int(niche_match(n, interests) > 0)
             status = {"rising": 2, "flat": 1, "saturated": 0}.get(n.get("status", "flat"), 1)
             return (match, status, n.get("trend_slope", 0.0))
 
+        if c.niche:
+            all_n = [n for n in all_n if niche_match(n, wish)]
         chosen = [n for n in sorted(all_n, key=fit, reverse=True) if n.get("status") != "saturated"][:3]
         c.niches = chosen or all_n[:1]
         gaps: list[dict[str, Any]] = []
         for n in c.niches:
-            gaps += await self._call("analyst_gaps", lambda n=n: self.agents.gaps(n["id"]))
+            gaps += await self._gaps(n["id"])
+        if c.niche:
+            # the request's words in the chosen niches' gaps, then in every gap (M7 /gaps?q=), then in the cards
+            gaps = [g for g in gaps if wish & words(g["description"])]
+            gaps = gaps or await self._gaps(None, c.niche) or await self._gaps_from_kb(c.niche)
         c.gaps = gaps
+        if not gaps and not await self._widen():
+            return DState.RESULT
         return DState.IDEATE
+
+    async def _gaps(self, niche_id: str | None, q: str | None = None) -> list[dict[str, Any]]:
+        try:
+            out: list[dict[str, Any]] = await self._call("analyst_gaps", lambda: self.agents.gaps(niche_id, q))
+        except AgentFailed:
+            return []
+        return out
+
+    async def _widen(self) -> bool:
+        """Nothing to build on in the chosen niches: use every open request, and say so. False: there are none."""
+        c = self.context
+        about = f'about "{c.niche}"' if c.niche else "in the niches that fit your profile"
+        c.widened = True
+        every = [g for g in await self._gaps(None) if g.get("need")]
+        if not every:
+            c.notice = f"No open requests {about} were found in the knowledge base. Try a broader niche."
+            return False
+        c.gaps = every
+        c.notice = f"No open requests {about} were found, so these ideas answer requests from other niches."
+        return True
+
+    async def _gaps_from_kb(self, wish: str) -> list[dict[str, Any]]:
+        """The wish fits no niche, or none of its gaps: look for requests about it in the cards themselves."""
+        try:
+            found = await self._call("kb_search", lambda: self.agents.search(wish, 20, None, wish), input=wish)
+        except AgentFailed:
+            return []
+        gaps = []
+        for e in found:
+            if BUILT_IT.search(e.quote[:200]):
+                continue
+            asked = next((s for s in re.split(r"(?<=[.!?])\s+|\n+", e.quote) if REQUEST.search(s)), None)
+            if asked and not BUILT_IT.search(asked):
+                gaps.append(
+                    {
+                        "id": f"gap_{e.evidence_id}",
+                        "niche_id": None,
+                        "description": asked[:300],
+                        "title": asked[:80],
+                        "need": asked[:300],
+                        "customer": "people who ask for this",
+                        "evidence_ids": [e.evidence_id],
+                    }
+                )
+        return gaps
 
     def _known_gap_ids(self) -> set[str]:
         return {i for g in self.context.gaps for i in g.get("evidence_ids", [])}
@@ -219,6 +299,8 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
                     "fatal_rounds": idea.get("fatal_rounds", 0),
                 }
             )
+        if revise is None and not fresh and not c.widened and await self._widen():
+            return await self.ideate()  # the chosen requests gave no idea: try all of them once
         if revise is None:
             c.ideas = fresh
         else:
@@ -244,8 +326,20 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
     async def skeptic(self) -> DState:
         c = self.context
         for idea in c.ideas:
-            payload = {"idea": {"title": idea["title"], "text": idea.get("one_liner", "")}, "round": c.round}
-            objs = await self._call("skeptic", lambda p=payload: self.agents.skeptic(p), kind="llm_call", cost=0.001)
+            about = full_text(idea)
+            try:
+                ev = await self._call("kb_search", lambda t=about: self.agents.search(t[:500], 8, None, t), input=about)
+                payload = {
+                    "idea": {"title": idea["title"], "text": idea.get("one_liner", "")},
+                    "round": c.round,
+                    "evidence": skeptic_evidence(ev),
+                    "profile": c.profile.model_dump() if c.profile else None,
+                }
+                objs = await self._call(
+                    "skeptic", lambda p=payload: self.agents.skeptic(p), kind="llm_call", cost=0.001
+                )
+            except AgentFailed:  # the validate step still judges the idea
+                objs = []
             idea["objections"] = [o.model_dump() for o in objs]
         return DState.CRITIC
 
@@ -254,12 +348,15 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
             objs = idea["objections"]
             if not objs:
                 continue
-            checks = await self._call(
-                "critic_check",
-                lambda o=objs: self.agents.check_claims(
-                    [{"text": x["text"], "evidence_ids": x["evidence_ids"]} for x in o]
-                ),
-            )
+            try:
+                checks = await self._call(
+                    "critic_check",
+                    lambda o=objs: self.agents.check_claims(
+                        [{"text": x["text"], "evidence_ids": x["evidence_ids"]} for x in o]
+                    ),
+                )
+            except AgentFailed:  # unchecked objections do not count
+                checks = [{"supported": False}] * len(objs)
             idea["objections"] = [
                 {**o, "supported": ch["supported"]} for o, ch in zip(objs, checks, strict=False) if ch["supported"]
             ]  # only evidence-backed objections are kept
@@ -287,8 +384,32 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
         await self.ideate(revise=to_revise)
         return DState.GAP
 
+    async def _drop_too_big(self) -> None:
+        """An idea that needs more hours than the student has would only come back as NO-GO."""
+        c = self.context
+        profile = c.profile
+        assert profile is not None
+        keep = []
+        for idea in c.ideas:
+            if "effort_hours" not in idea:
+                try:
+                    idea["effort_hours"] = await self._call(
+                        "effort_estimate", lambda i=idea: self.agents.estimate_effort(full_text(i), profile)
+                    )
+                except AgentFailed:
+                    idea["effort_hours"] = None
+            need = idea["effort_hours"]
+            if need is None or need <= profile.available_hours:
+                keep.append(idea)
+                continue
+            reason = f"needs about {need:g} hours, you have {profile.available_hours:g}"
+            c.dropped.append({"idea": idea["title"], "reason": reason, "round": c.round})
+            self.tracer.record("effort_check", "decision", idea["title"], f"dropped: {reason}")
+        c.ideas = keep
+
     async def validate(self) -> DState:
         c = self.context
+        await self._drop_too_big()
         survivors = c.ideas if c.validate_limit is None else c.ideas[: c.validate_limit]
         done_titles = {r["idea"]["title"] for r in c.results}
         todo = [i for i in survivors if i["title"] not in done_titles]
@@ -311,11 +432,14 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
 
         async def one(idx: int, idea: dict[str, Any]) -> dict[str, Any] | None:
             async with sem:
-                text = (
-                    f"{idea['title']}: {idea.get('one_liner', '')} Problem: {idea.get('problem', '')}. "
-                    f"Customer: {idea.get('customer', '')}."
+                ctx = ValidateContext(
+                    run_id=f"{c.run_id}-v{idx}",
+                    user_id=c.user_id,
+                    idea_text=full_text(idea)[:2000],
+                    skip_clarify=True,
+                    can_ask=False,
+                    deep_search_declined=True,  # its cost is not part of the estimate the user saw
                 )
-                ctx = ValidateContext(run_id=f"{c.run_id}-v{idx}", user_id=c.user_id, idea_text=text, skip_clarify=True)
                 m = ValidateMachine(
                     ctx,
                     _ChildAgents(self.agents, c.run_id, idea["title"]),  # type: ignore[arg-type]
@@ -344,10 +468,7 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
             c.validate_limit = max(1, int(left // max(self.guard.estimate("validate_one"), 1e-9)))
         else:
             # the user approved going over budget by the stated estimate
-            est = self.guard.estimate("validate_one") * len(c.ideas)
-            self.guard.state.budget.max_cost_usd = max(
-                self.guard.state.budget.max_cost_usd, self.guard.state.cost_usd + est
-            )
+            self.guard.allow_extra(self.guard.estimate("validate_one") * len(c.ideas))
             c.validate_limit = len(c.ideas)
         self.resume_to(DState.VALIDATE)
 
@@ -357,7 +478,6 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
 
     async def result(self) -> DState:
         c = self.context
-        await self.tracer.flush()
         ranked = [
             {
                 "rank": n + 1,
@@ -371,5 +491,10 @@ class DiscoverMachine(StateMachine[DState, DiscoverContext]):
             }
             for n, r in enumerate(c.results)
         ]
-        await self._emit("result", {"ranked": ranked, "dropped": c.dropped, "rejected": len(c.rejected)})
+        if not ranked and not c.notice:
+            c.notice = "No idea came out of this search. Try another niche."
+            if c.dropped:
+                c.notice = "Every idea was dropped: " + "; ".join(f"{d['idea']} ({d['reason']})" for d in c.dropped[:3])
+        res = {"ranked": ranked, "dropped": c.dropped, "rejected": len(c.rejected), "notice": c.notice}
+        await self._emit("result", res)
         return DState.DONE

@@ -1,9 +1,8 @@
-# syntax=docker/dockerfile:1
 # Build context = repo root: docker build -f services/ui/Dockerfile -t $REGISTRY/ui:$(git rev-parse --short HEAD) .
 FROM node:20.18.1-alpine AS build
 WORKDIR /app
 COPY services/ui/package.json services/ui/package-lock.json* ./
-RUN npm ci || npm install
+RUN --mount=type=cache,target=/root/.npm npm ci || npm install
 COPY services/ui/ ./
 RUN npm run build
 

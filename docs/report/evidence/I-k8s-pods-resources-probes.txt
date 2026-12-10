@@ -1,0 +1,98 @@
+# I: deployment state: pods Ready, one container per module, requests/limits, probes
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:23:08 +0500   image tag: 9645f4e   cluster: kind-iv, namespace idea-validator
+# No LLM key on this machine: scorer = rule backend, M8 ideation = templates, critic = rules.
+# command: python scen_i.py
+
+$ kubectl -n idea-validator get pods -o wide
+NAME                               READY   STATUS      RESTARTS       AGE     IP              NODE               NOMINATED NODE   READINESS GATES
+agentops-8f5fb9b5d-65d8v           1/1     Running     0              4m12s   192.168.6.169   iv-control-plane   <none>           <none>
+analyst-7cb7d47c58-2cf2z           1/1     Running     0              4m12s   192.168.6.180   iv-control-plane   <none>           <none>
+critic-675fc96fb8-9czbv            1/1     Running     0              4m12s   192.168.6.141   iv-control-plane   <none>           <none>
+eval-job-gttpd                     0/1     Error       0              11m     192.168.6.189   iv-control-plane   <none>           <none>
+gateway-7867db4754-dk8ql           1/1     Running     0              3m55s   192.168.6.163   iv-control-plane   <none>           <none>
+gateway-7867db4754-ghbnq           1/1     Running     0              4m12s   192.168.6.160   iv-control-plane   <none>           <none>
+ideation-75d85cbfdf-mg6d6          1/1     Running     0              4m12s   192.168.6.129   iv-control-plane   <none>           <none>
+ingestion-demo-1796824318-78rlk    0/1     Completed   0              31m     192.168.6.150   iv-control-plane   <none>           <none>
+ingestion-demo-1796826062-d2kdk    0/1     Completed   0              2m6s    192.168.6.152   iv-control-plane   <none>           <none>
+ingestion-demo-1796826121-9jgpk    0/1     Completed   0              68s     192.168.6.183   iv-control-plane   <none>           <none>
+kb-795996549-vhk4v                 1/1     Running     0              4m12s   192.168.6.166   iv-control-plane   <none>           <none>
+orchestrator-5d4886f7c4-j7fl7      1/1     Running     0              4m9s    192.168.6.149   iv-control-plane   <none>           <none>
+postgres-0                         1/1     Running     1 (144m ago)   18h     192.168.6.140   iv-control-plane   <none>           <none>
+profile-594c4467cc-psj5t           1/1     Running     0              4m11s   192.168.6.131   iv-control-plane   <none>           <none>
+publish-snapshot-d7cl6             0/1     Completed   0              18h     <none>          iv-control-plane   <none>           <none>
+qdrant-0                           1/1     Running     1 (144m ago)   18h     192.168.6.184   iv-control-plane   <none>           <none>
+redis-0                            1/1     Running     1 (144m ago)   18h     192.168.6.187   iv-control-plane   <none>           <none>
+scorer-dd6b75598-pcp4k             1/1     Running     0              4m11s   192.168.6.139   iv-control-plane   <none>           <none>
+scout-github-29946330-chlks        0/1     Completed   0              143m    192.168.6.170   iv-control-plane   <none>           <none>
+scout-hn-demo-1796823886-66zrb     0/1     Completed   0              38m     192.168.6.136   iv-control-plane   <none>           <none>
+scout-hn-demo-1796824241-wr2zt     0/1     Completed   0              32m     192.168.6.151   iv-control-plane   <none>           <none>
+scout-hn-demo-1796826023-2psrc     0/1     Completed   0              2m46s   192.168.6.159   iv-control-plane   <none>           <none>
+scout-producthunt-29946360-6b9lp   0/1     Completed   0              143m    192.168.6.160   iv-control-plane   <none>           <none>
+scouts-5bb568d698-qx5qn            1/1     Running     0              4m11s   192.168.6.182   iv-control-plane   <none>           <none>
+tools-5dcb5949bb-d2btt             1/1     Running     0              4m11s   192.168.6.132   iv-control-plane   <none>           <none>
+ui-6cdbfc6dc-lhv7k                 1/1     Running     0              4m11s   192.168.6.133   iv-control-plane   <none>           <none>
+validators-5f67c44456-kf47f        1/1     Running     0              4m11s   192.168.6.173   iv-control-plane   <none>           <none>
+verdict-76dc666cd6-c4b4m           1/1     Running     0              3m53s   192.168.6.191   iv-control-plane   <none>           <none>
+verdict-76dc666cd6-s595z           1/1     Running     0              4m10s   192.168.6.179   iv-control-plane   <none>           <none>
+
+$ kubectl -n idea-validator get deploy,statefulset -o json   (summarised)
+workload                  ready  ctrs image                                 req cpu/mem     lim cpu/mem     readiness             liveness              strategy
+D/agentops                1/1    1    localhost:5001/agentops:9645f4e       50m/96Mi        500m/256Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/analyst                 1/1    1    localhost:5001/analyst:9645f4e        100m/512Mi      1/1Gi           /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/critic                  1/1    1    localhost:5001/critic:9645f4e         50m/96Mi        500m/256Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/gateway                 2/2    1    localhost:5001/gateway:9645f4e        50m/96Mi        500m/256Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/ideation                1/1    1    localhost:5001/ideation:9645f4e       50m/96Mi        500m/256Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/kb                      1/1    1    localhost:5001/kb:9645f4e             100m/256Mi      1/512Mi         /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/orchestrator            1/1    1    localhost:5001/orchestrator:9645f4e   100m/96Mi       1/256Mi         /ready p=10s          /health p=20s         Recreate
+D/profile                 1/1    1    localhost:5001/profile:9645f4e        50m/96Mi        500m/256Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/scorer                  1/1    1    localhost:5001/scorer:9645f4e         100m/256Mi      2/3Gi           /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/scouts                  1/1    1    localhost:5001/scouts:9645f4e         50m/96Mi        500m/256Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/tools                   1/1    1    localhost:5001/tools:9645f4e          50m/96Mi        500m/512Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/ui                      1/1    1    localhost:5001/ui:9645f4e             50m/96Mi        500m/256Mi      / p=10s               / p=20s               RollingUpdate maxUnav=0 maxSurge=1
+D/validators              1/1    1    localhost:5001/validators:9645f4e     50m/96Mi        500m/256Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+D/verdict                 2/2    1    localhost:5001/verdict:9645f4e        50m/96Mi        500m/256Mi      /ready p=10s          /health p=20s         RollingUpdate maxUnav=0 maxSurge=1
+S/postgres                1/1    1    postgres:16.4-alpine                  100m/320Mi      2/1Gi           exec p=10s            exec p=10s            RollingUpdate
+S/qdrant                  1/1    1    qdrant/qdrant:v1.12.4                 100m/320Mi      2/1Gi           /readyz p=10s         /readyz p=10s         RollingUpdate
+S/redis                   1/1    1    redis:7.4.1-alpine                    100m/320Mi      2/1Gi           exec p=10s            exec p=10s            RollingUpdate
+
+$ kubectl -n idea-validator get hpa
+NAME      REFERENCE            TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+gateway   Deployment/gateway   cpu: 35%/70%   2         5         2          23h
+$ kubectl -n idea-validator get cronjobs
+NAME                SCHEDULE      TIMEZONE   SUSPEND   ACTIVE   LAST SCHEDULE   AGE
+ingestion           0 4 * * *     <none>     False     0        10h             23h
+scout-github        30 1 * * *    <none>     False     0        12h             23h
+scout-hn            0 */6 * * *   <none>     False     0        143m            23h
+scout-producthunt   0 2 * * *     <none>     False     0        12h             23h
+scout-yc            0 3 * * 0     <none>     False     0        <none>          23h
+$ kubectl -n idea-validator top pods
+NAME                            CPU(cores)   MEMORY(bytes)   
+agentops-8f5fb9b5d-65d8v        25m          50Mi            
+analyst-7cb7d47c58-2cf2z        928m         277Mi           
+critic-675fc96fb8-9czbv         7m           45Mi            
+gateway-7867db4754-dk8ql        19m          55Mi            
+gateway-7867db4754-ghbnq        19m          54Mi            
+ideation-75d85cbfdf-mg6d6       6m           45Mi            
+kb-795996549-vhk4v              80m          121Mi           
+orchestrator-5d4886f7c4-j7fl7   108m         58Mi            
+postgres-0                      113m         189Mi           
+profile-594c4467cc-psj5t        239m         76Mi            
+qdrant-0                        11m          85Mi            
+redis-0                         26m          43Mi            
+scorer-dd6b75598-pcp4k          23m          40Mi            
+scouts-5bb568d698-qx5qn         4m           49Mi            
+tools-5dcb5949bb-d2btt          5m           53Mi            
+ui-6cdbfc6dc-lhv7k              1m           10Mi            
+validators-5f67c44456-kf47f     91m          55Mi            
+verdict-76dc666cd6-c4b4m        10m          39Mi            
+verdict-76dc666cd6-s595z        5m           39Mi
+$ kubectl -n idea-validator get networkpolicy
+NAME                       POD-SELECTOR      AGE
+allow-dns                  <none>            23h
+allow-ingress-to-gateway   app=gateway       23h
+allow-intra-namespace      tier notin (ui)   23h
+allow-prometheus-scrape    <none>            23h
+allow-tools-internet       app=tools         23h
+allow-ui-to-gateway        tier=ui           23h
+default-deny               <none>            23h

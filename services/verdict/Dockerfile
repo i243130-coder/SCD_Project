@@ -1,12 +1,13 @@
-# syntax=docker/dockerfile:1
 # Build context = repo root:  docker build -f services/verdict/Dockerfile -t $REGISTRY/verdict:$(git rev-parse --short HEAD) .
 FROM python:3.12.7-slim-bookworm AS build
 WORKDIR /app
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
 
-COPY libs/common /libs/common
+# Dependencies first, so a change in libs/common does not download them again; the cache mount is shared by all modules.
 COPY services/verdict/requirements.txt .
-RUN pip install --prefix=/install -r requirements.txt /libs/common
+RUN --mount=type=cache,target=/root/.cache/pip pip install --prefix=/install -r requirements.txt
+COPY libs/common /libs/common
+RUN --mount=type=cache,target=/root/.cache/pip PYTHONPATH=/install/lib/python3.12/site-packages pip install --prefix=/install --no-deps /libs/common
 
 FROM python:3.12.7-slim-bookworm
 # Patch OS packages so the Trivy CRITICAL gate passes (base image packages go stale).

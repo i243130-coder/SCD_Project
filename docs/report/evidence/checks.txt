@@ -1,0 +1,178 @@
+# Repository checks, 2026-12-09 19:36:11 +0500
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# working tree of feat/finish-agent-tasks (HEAD 5654220 + the uncommitted fixes; same code as image tag 9645f4e), container iv-test:full, --memory 1500m
+# No LLM key: tests use recorded responses and rule/template backends. command: bash checks.sh (ruff, ruff format, mypy per module, schemas, registry, scripts/test_all.sh, eval and finetune tests)
+
+$ ruff check .
+All checks passed!
+[exit 0]
+
+$ ruff format --check .
+221 files already formatted
+[exit 0]
+
+$ mypy libs/common/ivcommon
+Success: no issues found in 18 source files
+[exit 0]
+
+$ mypy services/agentops/src
+Success: no issues found in 4 source files
+[exit 0]
+
+$ mypy services/analyst/src
+Success: no issues found in 5 source files
+[exit 0]
+
+$ mypy services/critic/src
+Success: no issues found in 5 source files
+[exit 0]
+
+$ mypy services/gateway/src
+Success: no issues found in 2 source files
+[exit 0]
+
+$ mypy services/ideation/src
+Success: no issues found in 3 source files
+[exit 0]
+
+$ mypy services/kb/src
+Success: no issues found in 9 source files
+[exit 0]
+
+$ mypy services/orchestrator/src
+Success: no issues found in 11 source files
+[exit 0]
+
+$ mypy services/profile/src
+Success: no issues found in 12 source files
+[exit 0]
+
+$ mypy services/scorer/src
+Success: no issues found in 3 source files
+[exit 0]
+
+$ mypy services/scouts/src
+Success: no issues found in 9 source files
+[exit 0]
+
+$ mypy services/tools/src
+Success: no issues found in 8 source files
+[exit 0]
+
+$ mypy services/validators/src
+Success: no issues found in 10 source files
+[exit 0]
+
+$ mypy services/verdict/src
+Success: no issues found in 4 source files
+[exit 0]
+
+$ mypy jobs/ingestion/src
+Success: no issues found in 3 source files
+[exit 0]
+
+$ python scripts/export_schemas.py --check
+schemas ok
+[exit 0]
+
+$ python scripts/check_registry.py
+registry ok (13 files, rubric set re3f70375)
+[exit 0]
+
+$ python -m pytest -q services/verdict
+...............................................                          [100%]
+47 passed in 4.60s
+[exit 0]
+
+$ bash scripts/test_all.sh
+=============================== warnings summary ===============================
+services/gateway/tests/test_gateway.py::test_register_and_login_return_jwt
+services/gateway/tests/test_gateway.py::test_422_validation
+services/gateway/tests/test_gateway.py::test_input_rail_blocks_before_forwarding
+services/gateway/tests/test_gateway.py::test_429_auth_rate_limit
+services/gateway/tests/test_gateway.py::test_profile_put_forces_own_user_id
+services/gateway/tests/test_gateway.py::test_compare_six_rows
+services/gateway/tests/test_gateway.py::test_other_peoples_runs_and_ideas_look_missing
+services/gateway/tests/test_gateway.py::test_stream_ticket_opens_one_run_once_and_the_jwt_is_not_accepted_in_the_url
+services/gateway/tests/test_gateway.py::test_own_trace_is_proxied
+  /usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 20 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+services/gateway/tests/test_gateway.py::test_422_validation
+services/gateway/tests/test_gateway.py::test_input_rail_blocks_before_forwarding
+services/gateway/tests/test_gateway.py::test_profile_put_forces_own_user_id
+services/gateway/tests/test_gateway.py::test_compare_six_rows
+services/gateway/tests/test_gateway.py::test_other_peoples_runs_and_ideas_look_missing
+services/gateway/tests/test_gateway.py::test_stream_ticket_opens_one_run_once_and_the_jwt_is_not_accepted_in_the_url
+services/gateway/tests/test_gateway.py::test_own_trace_is_proxied
+  /usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 20 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+17 passed, 16 warnings in 5.90s
+== services/profile
+.........                                                                [100%]
+9 passed in 14.68s
+== services/orchestrator
+...........................................................              [100%]
+59 passed in 59.56s
+== services/scouts
+......                                                                   [100%]
+6 passed in 4.06s
+== services/tools
+...........................                                              [100%]
+27 passed in 6.42s
+== services/kb
+.........s............                                                   [100%]
+=============================== warnings summary ===============================
+services/kb/tests/test_backends.py::test_vector_side_matches_memory_ranking
+  /w/libs/common/ivcommon/kbstore.py:230: UserWarning: Payload indexes have no effect in the local Qdrant, except text indexes with `scoring`, which enable text queries. Please use server Qdrant if you need payload indexes.
+    self.c.create_payload_index(self.collection, field_name=field, field_schema=schema)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+21 passed, 1 skipped, 1 warning in 9.85s
+== services/analyst
+........                                                                 [100%]
+8 passed in 2.66s
+== services/ideation
+........                                                                 [100%]
+8 passed in 4.11s
+== services/validators
+........................................................................ [ 93%]
+.....                                                                    [100%]
+77 passed in 4.57s
+== services/scorer
+..........                                                               [100%]
+10 passed in 4.26s
+== services/critic
+.................                                                        [100%]
+17 passed in 3.47s
+== services/agentops
+......                                                                   [100%]
+6 passed in 11.83s
+== jobs/ingestion
+..............................                                           [100%]
+30 passed in 1.89s
+== jobs/finetune
+.....................                                                    [100%]
+21 passed in 6.58s
+== eval/retrieval
+...s..                                                                   [100%]
+5 passed, 1 skipped in 2.06s
+== eval/behaviour
+......                                                                   [100%]
+6 passed in 5.76s
+== eval/tests
+...........                                                              [100%]
+11 passed in 1.17s
+[exit 0]
+
+$ python -m pytest -q eval/behaviour eval/retrieval
+.........s..                                                             [100%]
+11 passed, 1 skipped in 8.05s
+[exit 0]
+
+$ python -m pytest -q jobs/finetune
+.....................                                                    [100%]
+21 passed in 6.09s
+[exit 0]

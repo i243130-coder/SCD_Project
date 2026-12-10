@@ -1,0 +1,51 @@
+# C: NetworkPolicy test both ways; date: 2026-12-09 19:24:51 +0500; image tag: 9645f4e
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# No LLM key on this machine: rule/template backends (the LLM path is still tested: callers reach M5's /llm proxy, which refuses a wrong token).
+# command: bash scripts/netpol_test.sh
+
+target api.github.com = 20.207.73.85
+--- M5 is the way out
+OK   tools        -> api.github.com:443  open (expected open)
+--- everything else is blocked
+OK   gateway      -> api.github.com:443  blocked (expected blocked)
+OK   gateway      -> api.github.com:80  blocked (expected blocked)
+OK   profile      -> api.github.com:443  blocked (expected blocked)
+OK   profile      -> api.github.com:80  blocked (expected blocked)
+OK   orchestrator -> api.github.com:443  blocked (expected blocked)
+OK   orchestrator -> api.github.com:80  blocked (expected blocked)
+OK   scouts       -> api.github.com:443  blocked (expected blocked)
+OK   scouts       -> api.github.com:80  blocked (expected blocked)
+OK   kb           -> api.github.com:443  blocked (expected blocked)
+OK   kb           -> api.github.com:80  blocked (expected blocked)
+OK   analyst      -> api.github.com:443  blocked (expected blocked)
+OK   analyst      -> api.github.com:80  blocked (expected blocked)
+OK   ideation     -> api.github.com:443  blocked (expected blocked)
+OK   ideation     -> api.github.com:80  blocked (expected blocked)
+OK   validators   -> api.github.com:443  blocked (expected blocked)
+OK   validators   -> api.github.com:80  blocked (expected blocked)
+OK   scorer       -> api.github.com:443  blocked (expected blocked)
+OK   scorer       -> api.github.com:80  blocked (expected blocked)
+OK   verdict      -> api.github.com:443  blocked (expected blocked)
+OK   verdict      -> api.github.com:80  blocked (expected blocked)
+OK   critic       -> api.github.com:443  blocked (expected blocked)
+OK   critic       -> api.github.com:80  blocked (expected blocked)
+OK   agentops     -> api.github.com:443  blocked (expected blocked)
+OK   agentops     -> api.github.com:80  blocked (expected blocked)
+--- the LLM callers can still reach M5's proxy, which refuses a wrong token
+OK   ideation     -> tools:8000/llm  401 (expected 401)
+OK   scorer       -> tools:8000/llm  401 (expected 401)
+OK   critic       -> tools:8000/llm  401 (expected 401)
+--- control: M5 again, so the blocks above are not an outage
+OK   tools        -> api.github.com:443  open (expected open)
+NetworkPolicy test passed
+[exit 0]
+
+$ kubectl -n idea-validator get networkpolicy
+NAME                       POD-SELECTOR      AGE
+allow-dns                  <none>            23h
+allow-ingress-to-gateway   app=gateway       23h
+allow-intra-namespace      tier notin (ui)   23h
+allow-prometheus-scrape    <none>            23h
+allow-tools-internet       app=tools         23h
+allow-ui-to-gateway        tier=ui           23h
+default-deny               <none>            23h

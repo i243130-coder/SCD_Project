@@ -6,6 +6,25 @@ This file lists everything that involves a language model (hosted stand-in, labe
 model comparison, verdict tuning) and who does what. The pipeline code is already in the repo; what is
 missing is **running it on real data and recording the results**.
 
+## Changed on 2026-12-09: read before you train
+
+The sections below are the original December 4 plan; where they differ, this one is right.
+
+- **Your work is safe.** `drafts.jsonl` and `human_checks.jsonl` are used as they are. Let drafting finish, pull, then run
+  `split.py` (again, if you already did: the old `train.jsonl` has a different prompt and must not be used).
+- **Same prompt everywhere.** Training rows now contain exactly what the running scorer sends: rubric, features, quotes.
+- **Check the dataset card** for the longest row. It must stay under `max_seq_len` (2048 tokens), or training cuts it off.
+- **Decide first** what to do about the many abstentions: HANDOFF.md, "Before training".
+- **Compare** with the model files, not with running servers. You need a Q4_K_M GGUF of the untrained base model too
+  (`Qwen/Qwen2.5-1.5B-Instruct-GGUF` on Hugging Face):
+  `python jobs/finetune/compare_models.py --base <base>.gguf --fine-tuned out/scorer-q4_k_m.gguf`
+- **Put the model in the cluster:** upload it as a release asset, write its URL and `sha256sum` into `MODEL` in
+  `k8s/generate.py`, run `python k8s/generate.py`, and deploy. Then start the import, which downloads through M5:
+  `sed "s#registry/evaluation:set-by-deploy#localhost:5001/evaluation:$TAG#" k8s/base/jobs/model-import-job.yaml | kubectl apply -f -`
+  When it has finished, set `SCORER_BACKEND` to `gguf` in `k8s/generate.py` and deploy again.
+- **Groq key in the cluster:** only `LLM_API_KEY` and `HOSTED_MODEL` in the `app-secrets` Secret. M5 holds the key and knows
+  the URL. Your local `.env` stays as it is.
+
 ## Current state (honest)
 
 | Item | State |

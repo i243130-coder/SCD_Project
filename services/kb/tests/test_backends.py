@@ -20,8 +20,10 @@ from ivcommon.kbtext import HashingEmbedder
 from src import main
 from src.freshness import stats
 from src.index import MemoryIndex
+from src.live_ingest import add_raw
 from src.pg_backend import PgKeywordStore, StoreIndex, keyword_sql
-from src.search import search_chunks
+from src.publish import publish
+from src.search import keep_relevant, search_chunks
 
 FIXTURE = Path(__file__).resolve().parents[3] / "eval" / "retrieval" / "fixtures" / "cards.jsonl"
 CARDS = [json.loads(line) for line in FIXTURE.read_text().splitlines()]
@@ -63,8 +65,8 @@ def test_keyword_sql_ors_terms_and_binds_filters():
         50,
         {"source": ["github"], "niche": ["fintech"], "date_from": "2026-01-01", "date_to": "2026-06-30"},
     )
-    assert params["tsq"] == "freelancers | invoice | late | reminders"
-    assert "ts_rank_cd(ch.tsv" in sql and "to_tsquery('english', :tsq)" in sql
+    assert params["terms"] == ["freelancers", "invoice", "late", "reminders"]
+    assert "idf.idf * ts_rank(ch.tsv" in sql and "plainto_tsquery('english', w)" in sql
     for clause in (
         "c.source = ANY(:sources)",
         "c.niche = ANY(:niches)",
@@ -74,7 +76,7 @@ def test_keyword_sql_ors_terms_and_binds_filters():
         assert clause in sql
     assert params["sources"] == ["github"] and str(params["date_to"]) == "2026-06-30" and params["n"] == 50
     assert keyword_sql("the and of", 50, {}) is None  # only stop words -> no query
-    assert "ANY" not in keyword_sql("tool", 5, {})[0]
+    assert "= ANY" not in keyword_sql("tool", 5, {})[0]
 
 
 def test_vector_side_matches_memory_ranking(store, mem):
@@ -143,6 +145,39 @@ def test_backend_selected_by_env(monkeypatch, tmp_path):
     assert isinstance(idx, MemoryIndex) and snap == "empty"
 
 
+def test_publish_is_idempotent_removes_dropped_cards_and_reembeds(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'kb.db'}")
+    bootstrap(engine)
+    vectors = QdrantVectors(make_qdrant(":memory:"))
+    vectors.ensure()
+    w = KbWriter(engine, vectors, HashingEmbedder())
+    first = publish(CARDS, w, "hashing")
+    assert first["cards_written"] == len(CARDS) and not first["forced"] and first["drift"]["prev_stats"] == {}
+    second = publish(CARDS, w, "hashing")
+    assert second["cards_written"] == 0 and second["drift"]["prev_stats"]["total_cards"] == len(CARDS)
+    third = publish(CARDS[1:], w, "hashing")  # the first card turned out to be spam
+    assert third["cards_removed"] == 1 and third["totals"]["cards"] == len(CARDS) - 1
+    assert third["totals"]["qdrant_points"] == third["totals"]["chunks"]
+    assert publish(CARDS[1:], w, "other")["forced"]  # one collection never mixes two embedders
+    with pytest.raises(ValueError):
+        publish([], w, "hashing")
+
+
+def test_failed_vector_write_is_retried_next_run(tmp_path):
+    class Broken(QdrantVectors):
+        def upsert(self, *a, **k):
+            raise ConnectionError("qdrant down")
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'kb.db'}")
+    bootstrap(engine)
+    q = make_qdrant(":memory:")
+    QdrantVectors(q).ensure()
+    with pytest.raises(ConnectionError):
+        KbWriter(engine, Broken(q), HashingEmbedder()).upsert_cards(CARDS)
+    w = KbWriter(engine, QdrantVectors(q), HashingEmbedder())
+    assert w.upsert_cards(CARDS)["cards_written"] == len(CARDS)  # not hidden by an already stored content_hash
+
+
 # ------------------------------------------------------------------------------- real Postgres + Qdrant
 PG = os.environ.get("KB_TEST_DATABASE_URL")
 
@@ -168,12 +203,29 @@ def test_real_postgres_fts_and_qdrant():
     assert counts["cards"] == len(CARDS) and counts["qdrant_points"] == counts["chunks"]
     fts = PgKeywordStore(engine)
     assert fts.search("FlakeHunter", 5, {})[0][0].startswith(next(c["id"] for c in CARDS if c["name"] == "FlakeHunter"))
-    gh = fts.search("tool", 50, {"source": ["github"], "date_from": "2020-01-01"})
+    gh = fts.search("freelancers calendar bot", 50, {"source": ["github"], "date_from": "2020-01-01"})
     assert gh
     idx = StoreIndex(engine, vectors, HashingEmbedder())
-    assert all(idx.chunk(i).source == "github" for i, _ in idx.keyword("tool", 50, {"source": ["github"]}))
+    assert all(
+        idx.chunk(i).source == "github" for i, _ in idx.keyword("freelancers calendar bot", 50, {"source": ["github"]})
+    )
     assert search_chunks(idx, "FlakeHunter", k=3)[0].name == "FlakeHunter"
     top = search_chunks(idx, "university society event sign ups are a mess", k=5)
     assert "campus-events" in {c.niche for c in top[:2]}
     dated = search_chunks(idx, "tool", k=30, filters={"date_from": "2026-05-01", "date_to": "2026-06-30"})
     assert dated and all("2026-05-01" <= c.published_at.isoformat() <= "2026-06-30" for c in dated)
+    # relevance filter and on-demand ingestion use the same Postgres index
+    q1 = "only the more and zxqv blorptang wibble"  # stop words must not count as topic words
+    assert keep_relevant(idx, search_chunks(idx, q1, k=10), q1) == []
+    q2 = "automatic late invoice reminders for freelancers"
+    assert keep_relevant(idx, search_chunks(idx, q2, k=10), q2)
+    raw = {
+        "source": "github",
+        "external_id": "1",
+        "url": "https://github.com/x/bagpipe-tuner",
+        "title": "bagpipe-tuner",
+    }
+    raw |= {"text": "Tuner for bagpipe reeds", "published_at": "2026-11-01", "extra": {}}
+    before = idx.snapshot_id()
+    assert add_raw(idx, [raw])["added"] == 1 and add_raw(idx, [raw])["added"] == 0
+    assert search_chunks(idx, "bagpipe reeds tuner", k=1)[0].name == "bagpipe-tuner" and idx.snapshot_id() != before

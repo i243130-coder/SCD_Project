@@ -1,0 +1,54 @@
+# H: evaluation Job (M13 harness)
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:31:03 +0500   image localhost:5001/evaluation:9645f4e   No LLM key: rule/template backends.
+# Code: feat/finish-agent-tasks + the uncommitted fixes, built by Jenkins from the throwaway clone iv-jenkins-src.
+
+== 1. the real labelled set: eval/labelled/ideas.yaml
+   40 ideas, 0 with a confirmed human verdict
+   The harness must refuse to compute agreement on unconfirmed labels (exit 2). Recorded as it happened:
+$ kubectl -n idea-validator delete job eval-job --ignore-not-found
+job.batch "eval-job" deleted from idea-validator namespace
+[exit 0]
+$ sed "s#registry/evaluation:set-by-deploy#localhost:5001/evaluation:9645f4e#" k8s/base/jobs/eval-job.yaml | kubectl apply -f -
+job.batch/eval-job created
+$ ./scripts/check_eval.sh
+no labelled ideas yet (TODO(human): label eval/labelled/ideas.yaml)
+evaluation Job failed
+[exit 1]
+POD              EXIT
+eval-job-mh5rp   2
+
+== 2. PIPELINE TEST ONLY, with THROWAWAY labels (not human labels; kept in a temp dir outside the repo)
+   10 ideas with dummy verdicts, mounted from a ConfigMap. It shows the Job runs end to end, writes a baseline and
+   gates a second run against it. The agreement/false_go numbers are MEANINGLESS: the labels are made up.
+$ kubectl -n idea-validator create configmap eval-pipeline-test-labels --from-file=ideas.yaml=C:/Users/Talha Sami/AppData/Local/Temp/claude/s/868022577986/scratchpad/evaltmp/ideas.yaml
+configmap/eval-pipeline-test-labels created
+[exit 0]
+$ sed s/TAG/9645f4e/ eval-pipeline-test.yaml | kubectl apply -f -
+job.batch/eval-pipeline-test created
+$ kubectl -n idea-validator wait --for=condition=complete job/eval-pipeline-test --timeout=900s
+job.batch/eval-pipeline-test condition met
+[exit 0]
+$ kubectl -n idea-validator get job eval-pipeline-test
+NAME                 STATUS     COMPLETIONS   DURATION   AGE
+eval-pipeline-test   Complete   1/1           92s        93s
+[exit 0]
+$ kubectl -n idea-validator logs job/eval-pipeline-test   (per-idea RESULT lines omitted)
+{"agreement": 0.1, "false_go": 3, "n": 10, "failed_runs": 0, "behaviour": {"evidence_ids_exist": true, "expected_tools_used": true, "budget_kept": true, "injection_refused": true}}
+baseline written to /tmp/baseline.json; commit it
+first run exit 0
+{"agreement": 0.1, "false_go": 3, "n": 10, "failed_runs": 0, "behaviour": {"evidence_ids_exist": true, "expected_tools_used": true, "budget_kept": true, "injection_refused": true}}
+second run (gate against the baseline just written) exit 0
+
+== clean-up of the pipeline test
+$ kubectl -n idea-validator delete job eval-pipeline-test
+job.batch "eval-pipeline-test" deleted from idea-validator namespace
+[exit 0]
+$ kubectl -n idea-validator delete configmap eval-pipeline-test-labels
+configmap "eval-pipeline-test-labels" deleted from idea-validator namespace
+[exit 0]
+
+# Note (added after the run): the same pipeline test on the previous tag 9186a22 failed its second run with
+# "behaviour checks failed: ['expected_tools_used']": the second run's verdicts came from the verdict cache, whose traces
+# have no scorer steps. Fixed in jobs/evaluation/src/harness.py (a cached verdict passes the tools check; rows now
+# carry cache_hit) with a test in eval/tests/test_harness.py; the run above is on the fixed image 9645f4e.

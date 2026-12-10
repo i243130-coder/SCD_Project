@@ -8,6 +8,7 @@ data:
   PROFILE_URL: http://profile:8000
   ORCHESTRATOR_URL: http://orchestrator:8000
   TOOLS_URL: http://tools:8000
+  SCOUTS_URL: http://scouts:8000
   KB_URL: http://kb:8000
   ANALYST_URL: http://analyst:8000
   IDEATION_URL: http://ideation:8000
@@ -33,6 +34,7 @@ data:
   POSTGRES_USER: ideas
   POSTGRES_PORT: '5432'
   KB_SNAPSHOT: /data/snapshot/cards.jsonl.gz
+  KB_BACKEND: postgres
   TRACE_DIR: /traces
   DRIFT_DIR: /traces/drift
   UI_ORIGIN: ''
@@ -44,4 +46,14 @@ metadata:
   name: tools-allowlist
   namespace: idea-validator
 data:
-  ALLOWED_DOMAINS: hacker-news.firebaseio.com,hn.algolia.com,api.github.com,api.producthunt.com,www.ycombinator.com,oauth.reddit.com,www.reddit.com
+  ALLOWED_DOMAINS: hacker-news.firebaseio.com,hn.algolia.com,api.github.com,api.producthunt.com,yc-oss.github.io,oauth.reddit.com,www.reddit.com
+  LLM_UPSTREAM_URL: https://api.groq.com/openai/v1
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: model-config
+  namespace: idea-validator
+data:
+  MODEL_URL: ''
+  MODEL_SHA256: ''

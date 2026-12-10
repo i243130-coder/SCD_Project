@@ -79,11 +79,14 @@ describe("LiveRunPanel", () => {
   it("renders events from a mocked EventSource", async () => {
     let es: { onmessage: ((m: { data: string }) => void) | null; onerror: (() => void) | null; close: () => void } | null = null;
     const factory = (url: string) => {
-      expect(url).toContain("/runs/run_1/events");
+      expect(url).toContain("/runs/run_1/events?ticket=t1");
       es = { onmessage: null, onerror: null, close: vi.fn() };
       return es as unknown as EventSource;
     };
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ ticket: "t1" }) })));
     render(<LiveRunPanel runId="run_1" factory={factory} />);
+    await waitFor(() => expect(es).not.toBeNull());
+    vi.unstubAllGlobals();
     const send = (type: string, payload: object) => es!.onmessage!({ data: JSON.stringify({ type, run_id: "run_1", ts: "", payload }) });
     send("state", { to: "SCORING" });
     send("agent_start", { agent: "risk_scorer" });
@@ -93,7 +96,7 @@ describe("LiveRunPanel", () => {
     expect(screen.getByTestId("agent")).toHaveTextContent("risk_scorer");
     expect(screen.getByLabelText("tool calls")).toHaveTextContent("kb_search · 12 ms");
     expect(screen.getByText("cache hit")).toBeInTheDocument();
-    expect(screen.getByLabelText("spend")).toHaveTextContent("$0.0100 of $0.05");
+    expect(screen.getByLabelText("spend")).toHaveTextContent("$0.0100 of $0.050");
   });
 });
 

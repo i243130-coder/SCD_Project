@@ -1,0 +1,26 @@
+KB integration tests against real servers, 2026-12-09 00:00
+throwaway servers: postgres (PostgreSQL) 16.16 (container), qdrant/qdrant:v1.12.4 (pod in a temporary namespace; not the app's database)
+$ KB_TEST_DATABASE_URL=... KB_TEST_QDRANT_URL=http://iv-control-plane:30633 pytest services/kb -v
+services/kb/tests/test_backends.py::test_keyword_sql_ors_terms_and_binds_filters PASSED [  4%]
+services/kb/tests/test_backends.py::test_vector_side_matches_memory_ranking PASSED [  9%]
+services/kb/tests/test_backends.py::test_same_answers_as_memory_backend PASSED [ 14%]
+services/kb/tests/test_backends.py::test_filters_on_store_backend PASSED [ 19%]
+services/kb/tests/test_backends.py::test_stats_cards_and_lookup_match PASSED [ 23%]
+services/kb/tests/test_backends.py::test_api_on_store_backend PASSED     [ 28%]
+services/kb/tests/test_backends.py::test_backend_selected_by_env PASSED  [ 33%]
+services/kb/tests/test_backends.py::test_publish_is_idempotent_removes_dropped_cards_and_reembeds PASSED [ 38%]
+services/kb/tests/test_backends.py::test_failed_vector_write_is_retried_next_run PASSED [ 42%]
+services/kb/tests/test_backends.py::test_real_postgres_fts_and_qdrant PASSED [ 47%]
+services/kb/tests/test_kb.py::test_chunks_keep_card_id PASSED            [ 52%]
+services/kb/tests/test_kb.py::test_chunk_overlap PASSED                  [ 57%]
+services/kb/tests/test_kb.py::test_exact_product_name_found PASSED       [ 61%]
+services/kb/tests/test_kb.py::test_problem_description_found PASSED      [ 66%]
+services/kb/tests/test_kb.py::test_filters_source_and_date PASSED        [ 71%]
+services/kb/tests/test_kb.py::test_rrf_fusion PASSED                     [ 76%]
+services/kb/tests/test_kb.py::test_stats_coverage PASSED                 [ 80%]
+services/kb/tests/test_kb.py::test_api_search_lookup PASSED              [ 85%]
+services/kb/tests/test_kb.py::test_relevance_filter_drops_nearest_but_unrelated_cards PASSED [ 90%]
+services/kb/tests/test_kb.py::test_live_ingest_makes_scouted_items_searchable PASSED [ 95%]
+services/kb/tests/test_kb.py::test_api_retrieval_cache_and_redis_outage PASSED [100%]
+============================= 21 passed in 12.71s ==============================
+requests seen by the Qdrant server: 15

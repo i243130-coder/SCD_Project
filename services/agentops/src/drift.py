@@ -26,10 +26,17 @@ def report(
         for n in sorted(set(pn) | set(cn))
     }
     d_prev, d_cur = distribution(prev_verdicts), distribution(cur_verdicts)
-    shift = tvd(d_prev, d_cur)
+    # no verdicts on one side: there is nothing to compare, which is not a shift
+    shift = tvd(d_prev, d_cur) if prev_verdicts and cur_verdicts else None
     return {
         "freshness": cur_stats.get("sources", {}),
         "niche_coverage": coverage,
-        "verdict_distribution": {"before": d_prev, "after": d_cur, "tvd": round(shift, 4)},
-        "flagged": shift > TVD_FLAG,
+        "verdict_distribution": {
+            "before": d_prev,
+            "after": d_cur,
+            "tvd": None if shift is None else round(shift, 4),
+            "n_before": len(prev_verdicts),
+            "n_after": len(cur_verdicts),
+        },
+        "flagged": shift is not None and shift > TVD_FLAG,
     }

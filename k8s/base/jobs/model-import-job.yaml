@@ -17,16 +17,22 @@ spec:
         image: registry/evaluation:set-by-deploy
         args:
         - python
-        - -c
-        - import os,urllib.request;urllib.request.urlretrieve(os.environ['MODEL_URL'],'/models/scorer.gguf')
+        - -m
+        - src.model_import
         envFrom:
         - configMapRef:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
+        - configMapRef:
+            name: model-config
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
         resources:
           requests:
             cpu: 100m

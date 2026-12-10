@@ -1,7 +1,7 @@
 # PROGRESS
 
-## Current phase: 1–5 code complete (walking skeleton + core logic); Phase 1 cluster/Jenkins bring-up and Phases 2/3/7/8 data work need the humans
-## Last updated: 2026-12-08 by agent session (Claude via Claude Code). Hand-off for the next agent: see HANDOFF.md
+## Current phase: code complete, deployed on kind as tag 9645f4e and demonstrated per rubric section (rule/template backends, no LLM key on that machine); labelling, query confirmation, training, screenshots, the final PR and sign-off need the humans
+## Last updated: 2026-12-09 (evening) by agent session (Claude via Claude Code). Demo plan: `docs/demo-checklist.md`. Hand-off: HANDOFF.md
 
 ## Done
 - [x] Phase 0: repo layout (§4), `.env.example`, `.gitignore`, `.dockerignore`, `.gitleaks.toml`, `pyproject.toml`, pinned `requirements-dev.txt`, PR/issue templates, AI-usage log, decision-record template, contribution table template
@@ -35,32 +35,43 @@
 ## In progress
 - (nothing half-done; see Next up)
 
+## Done 2026-12-08/09 (raw output in `docs/report/evidence/`)
+- [x] Final tag 9645f4e deployed by Jenkins build 15; one evidence file per rubric section (A-I, `teacher-ideas.txt`), made with `scripts/demo/scen_X.py`; `services/`, `libs/`, `jobs/` at 8a70ba6 equal the deployed tag
+- [x] Fixes found on the cluster committed (ae3f4b7, 8a70ba6): robots.txt matching, atomic rate limit, fresh scheduled scouts, double resume, duplicate events, eval with cached verdicts
+- [x] Prometheus + Grafana in namespace `monitoring` (`scripts/monitoring_up.sh`, `monitoring.txt`)
+- [x] Report draft (`docs/report/report.md`), demo checklist, resources, captions, contribution table facts
+- [x] kind + Calico cluster, all pods Ready, `scripts/cluster_up.sh`; smoke, NetworkPolicy, rollback, HPA and end-to-end tests
+- [x] Jenkins (`scripts/jenkins_up.sh`): green builds 11, 12, 14, 15 and a deliberate red build 13 that rolled back (`I-jenkins-green.txt`, `I-jenkins-red.txt`)
+- [x] M6 serves from Postgres FTS + Qdrant (`KB_BACKEND=postgres`); M6i publishes to both, then triggers M7 recompute and M13 drift
+- [x] Third source (YC, ADR 0007, Proposed); wider shared spam filter; 17,789 cards
+- [x] lab_003-lab_040 idea texts (AI-drafted, verdicts empty); independent labels in `label_helper.py`; `eval/tune.py` with a held-out set
+- [x] Evaluation Job runs in the cluster; it refuses the unlabelled set (exit 2) and passed a pipeline test with throwaway labels, which are not in the repo (`H-eval-job.txt`)
+- [x] Evidence relevance rule, gateway run slots and ownership checks, what-if "reduce scope" limits
+- [x] Grafana dashboard JSON, `traces_index`, resume after restart (earlier PRs)
+
 ## Next up (agent can do)
-- [ ] M6 Postgres FTS + Qdrant backends behind the same `MemoryIndex` interface — **Talha's version (PR #2) is rebased onto the root layout; unit tests pass, the Postgres/Qdrant integration tests are skipped until a database is available** (today the KB loads the snapshot into memory; fine for ~2k cards, but §6.2/6.3 want Postgres `kb.*` tables + Qdrant)
-- [ ] M6i: write `kb.cards` / `kb.card_sources` / `kb.chunks` / `kb.ingestion_runs` rows and Qdrant points; trigger M7 `/recompute` + M13 drift after a run
-- [x] Grafana dashboard JSON (`k8s/base/grafana/dashboard.json`, 8 panels incl. the 6 required)
-- [x] M13: every `/trace` batch upserts the run's `traces_index` row in M2 (`PUT /traces_index/{run_id}`; best effort, records are already on the PVC)
-- [x] Gateway: one slot per run (`runslots:{user}`), freed when the run's log ends with its own `result`/`error`, with or without an SSE subscriber; SSE now also closes on `error` (it used to hang)
-- [x] Orchestrator: resumes unfinished runs from M2 at startup (`GET /runs?active=true`) and on demand; waiting runs stay paused, cut-off runs continue from their step, unsaved ones fail visibly; Deployment uses `Recreate`
-- [ ] KB: swap in fastembed `bge-small` + cross-encoder reranker and re-measure (decision record 0004)
-- [ ] Bring up kind + Calico, deploy, run smoke + netpol tests, record results
+- [ ] After drafting ends on Muhammad Zain's laptop: `split.py`, dataset hash; after training: `compare_models.py`
+- [ ] After the labels exist: `eval/tune.py`, then the evaluation Job
 
 ## Waiting on human
 - [x] Create the GitHub repo (`i243130-coder/SCD_Project`); project moved to the repo root (PR #1) so Actions runs
-- [ ] Protect `main` with the required checks (ruleset must target `main` and be Active) + screenshot 01
+- [x] `main` protected: ruleset "Protecting Main" is active (1 approval, 6 required checks; read with `gh api` on 2026-12-09). TODO(human): screenshot 01
 - [x] Hosted LLM chosen: **Groq free tier, `openai/gpt-oss-20b`** (`llama-3.1-8b-instant` was retired; decision record 0005)
 - [x] Groq key in Muhammad Zain's local `.env` only (git-ignored); label drafting running since 2026-12-07 (~160 drafts/day on the free tier). TODO(human): regenerate the key after the project
 - [ ] `GITHUB_TOKEN`; Product Hunt developer token (or confirm the YC dataset and its terms in a decision record); Reddit OAuth app (optional)
-- [ ] Choose the registry (local `kind-registry:5000` vs GHCR)
-- [ ] **≥ 3 sources**: 3,900 real cards collected 2026-12-06 from **2** sources (HN 1,969, GitHub 1,931) — see `docs/report/data.md`. Third source needs the YC licence check or a Product Hunt/Reddit token
+- [x] Registry: local `kind-registry` (localhost:5001)
+- [ ] Accept or reject ADR 0007 (YC as the third source) and ADR 0006 (rubrics v2); both are Proposed
 - [ ] Check + confirm **≥ 20** of the 26 proposed real-card queries in `eval/retrieval/queries_real.yaml` (`python eval/retrieval/show_cards.py <ids>`), set `status: confirmed` + `reviewed_by`
 - [ ] Decide the retrieval default (decision 0004 update): keyword beats hybrid+rerank on real data with the hashing embedder
 - [x] Hand-check **≥ 60** fine-tuning labels: **69 checked by Muhammad Zain Bin Jabir** on 2026-12-07/08 (`jobs/finetune/labels/human_checks.jsonl`, committed: ids + human labels only)
 - [ ] Train on Colab/Kaggle (`jobs/finetune/train_colab.ipynb`), upload the GGUF as a release asset, set `MODEL_URL`
 - [ ] Label the tuning set (≥ 40 ideas, both members): `python eval/labelled/label_helper.py --member "<name>"`
-- [ ] Deliberate merge-conflict PR (§23), real PR reviews, screenshots (`docs/screenshots/captions.md`)
+- [ ] Deliberate merge-conflict PR (§23), real PR reviews (Talha has reviewed none yet), screenshots (`docs/screenshots/captions.md`)
+- [ ] Open a PR from `feat/finish-agent-tasks` (Talha), review it (Muhammad Zain), merge before the deadline; nothing after it
+- [ ] Decide ADR 0007 (YC mirror, no licence) or switch to Product Hunt with a token
+- [ ] Re-run the load test with per-pod `kubectl top` sampling (`docs/report/resources.md`, Gap)
 - [ ] AI-usage log "What you changed / Why" columns; contribution table + signatures (must match `git shortlog -sn`)
-- [x] Repo layout: project lives at the root of `i243130-coder/SCD_Project`; the assignment brief is in `brief/`. TODO(human): protect `main` (require PR + the pr-checks jobs).
+- [x] Repo layout: project lives at the root of `i243130-coder/SCD_Project`; the assignment brief is in `brief/`.
 
 ## Requirements status (§2)
 Legend: [x] implemented + tested in code · [~] implemented, needs a real run / human step · [ ] not done
@@ -69,7 +80,7 @@ Legend: [x] implemented + tested in code · [~] implemented, needs a real run / 
 - [ ] R-01 two members commit + review (human)
 - [~] R-02 AI-usage log kept (`docs/ai-usage-log.md`; human columns TODO)
 - [x] R-03 official APIs, robots.txt, rate limits, no private data (M5 + scouts + ingestion PII strip)
-- [~] R-04 no secrets committed (`.gitignore`, `.gitleaks.toml`, gitleaks job; run `gitleaks detect` once the repo exists)
+- [~] R-04 no secrets committed (`.gitignore`, `.gitleaks.toml`, gitleaks `secrets` job green on every PR; run `gitleaks detect` on the final branch)
 
 ### User capabilities
 - [x] R-U1 profile stored/editable, version bump, changes results (`test_profile_edit_bumps_version`, `test_profile_changes_verdict`)
@@ -79,35 +90,34 @@ Legend: [x] implemented + tested in code · [~] implemented, needs a real run / 
 - [x] R-U5 only questions that change the result (`test_clarify_asks_only_questions_that_change_result`, `test_no_question_when_answer_cannot_change_verdict`)
 - [x] R-U6 verdict card parts (`VerdictCard` test)
 - [x] R-U7 what-if → v2 computed by the engine (`test_whatif_reruns_only_changed_scorer`, `/ideas/{id}/whatif`)
-- [~] R-U8 challenge defends/removes (endpoint + UI test; needs an end-to-end run)
+- [x] R-U8 challenge defends/removes (`G-critic-challenge-injection.txt` §2-3, `e2e.txt` step 4)
 - [x] R-U9 history + compare on six dimensions (`test_compare_six_rows`, `CompareTable` test)
 - [x] R-U10 INSUFFICIENT EVIDENCE says what was missing (`test_evidence_gate_*`, IE card test)
 
 ### Modules
-- [~] R-M1 (all features coded + tested; runtime check on cluster pending)
-- [x] R-M2 · [x] R-M3 · [~] R-M4 (needs real tokens + CronJobs running) · [x] R-M5 (NetworkPolicy written; enforcement test pending)
-- [~] R-M6 (hybrid + rerank + filters + citations + stats done; Postgres/Qdrant backends + real ≥ 20 queries pending)
-- [~] R-M6i (idempotent + tested; ≥ 1,500 cards pending real ingestion)
-- [x] R-M7 · [x] R-M8 · [x] R-M9
+- [x] R-M1 (checked on the cluster, `A-gateway-profile-live-cache.txt`, `e2e.txt`)
+- [x] R-M2 · [x] R-M3 · [~] R-M4 (HN and GitHub work on demand and by CronJob, `C-scouts-m5.txt`; the YC CronJob has never run in the cluster and uses an unlicensed mirror, ADR 0007; Product Hunt needs a token; Reddit is refused by robots.txt) · [x] R-M5 (NetworkPolicy enforced, `C-netpol.txt`)
+- [~] R-M6 (Postgres + Qdrant done, `D-knowledge-base.txt`; ≥ 20 queries need human confirmation)
+- [x] R-M6i (18,215 cards from 3 sources in the cluster, re-run adds 0, `D-knowledge-base.txt` §1b)
+- [x] R-M7 · [x] R-M8 (a Skeptic drop is shown by unit tests only, not on real data) · [x] R-M9
 - [~] R-M10 (server + fallback done; fine-tuned model + comparison pending human training)
 - [~] R-M10t (scripts/notebook/settings done; data + training pending)
 - [x] R-M11 · [x] R-M12
-- [~] R-M13 (tracing, replay, registry, harness, drift done; Grafana dashboard JSON pending)
-- [~] R-M14 (workflows, Jenkinsfile, Dockerfiles, manifests written; repo/protection/cluster runs pending)
+- [x] R-M13 (tracing, replay, registry, harness, drift, Grafana; tokens/cost only with an LLM key) · [~] R-M14 (cluster, Jenkins, rollback done; merge-conflict PR and screenshots are human)
 
 ### Verdict rules
-- [x] R-V1 … R-V9 (`services/verdict/tests/test_engine.py`, 41 tests incl. the worked example)
+- [x] R-V1 … R-V9 (`services/verdict/tests`, 47 tests incl. the worked example, `F-unit-tests.txt`; gates live in `F-verdict-gates-live.txt`)
 
 ### Guide-level
 - [x] R-G1 schemas in `schemas/` + validation in every service · [x] R-G2 endpoints (§7; internal M3 what-if/challenge are `/ideas/{id}/…`) · [x] R-G3 layout + README
-- [~] R-G4 16 images, multi-stage, non-root, pinned, `.dockerignore`, SHA tags, Trivy in CI (NOT built locally: this session has no permission on /var/run/docker.sock — first real build happens in CI or on a machine with Docker access)
-- [x] R-G5 · [x] R-G6 · [~] R-G7 snapshot mechanism (file pending real data) · [x] R-G8 split by idea, checked → eval, tuning set excluded
+- [x] R-G4 16 images, multi-stage, non-root, pinned, `.dockerignore`, SHA tags, Trivy in CI; built by Jenkins
+- [x] R-G5 · [x] R-G6 · [x] R-G7 snapshot · [x] R-G8 split by idea, checked → eval, tuning set excluded
 - [x] R-G9 retry once → hosted → logged · [x] R-G10 weights never in git (`.gitignore`, release asset) · [~] R-G11 comparison script (numbers pending)
 - [x] R-G12 trace + replay + budgets + behaviour tests (invalid JSON, timeout, empty source, poisoned page)
-- [~] R-G13 harness Job + Jenkins nightly + drift (runs pending) · [~] R-G14 dashboard (fallback page done; Grafana pending)
-- [~] R-G15 all CI jobs defined (need the repo to run) · [~] R-G16 Jenkins pipeline defined · [~] R-G17 K8s objects all defined (requests/limits must be re-set from `kubectl top`)
-- [~] R-G18 NetworkPolicies + `netpol_test.sh` (run pending) · [ ] R-G19 tuning (needs labels) · [x] R-G20 rubrics
-- [~] R-G21 4 decision records, AI log, contribution table template · [ ] R-G22 merge conflict PR (human)
+- [~] R-G13 harness Job tested in the cluster; the nightly Jenkins run stays red until a human confirms labels · [~] R-G14 Grafana dashboard live (`monitoring.txt`; screenshot pending)
+- [x] R-G15 · [x] R-G16 Jenkins green and red runs · [~] R-G17 requests/limits set from `kubectl top`, but the per-pod samples under load were not saved (`docs/report/resources.md`)
+- [x] R-G18 NetworkPolicies enforced · [ ] R-G19 tuning (needs labels) · [x] R-G20 rubrics
+- [~] R-G21 7 decision records (2 Accepted, 5 Proposed), AI log (human columns TODO), contribution table (facts filled, hours and signatures TODO) · [ ] R-G22 merge conflict PR (human)
 
 ### Submission
 - [ ] R-S1 … R-S5 (human)
@@ -123,12 +133,30 @@ Legend: [x] implemented + tested in code · [~] implemented, needs a real run / 
 | Real KB after spam filter | 3,807 cards (hackernews 1,969, github 1,838); 93 fake "for Windows 10/11" repos removed | 2026-12-06 `python jobs/ingestion/src/ingest.py ...` (`docs/report/data.md`) |
 | Retrieval on the real KB (26 agent-proposed queries, pooled, NOT human-confirmed) | keyword R@5 0.781 MRR 0.955; hybrid_rerank R@5 0.611 MRR 0.897 | 2026-12-06 `python eval/retrieval/metrics.py data/snapshot/cards.jsonl.gz eval/retrieval/queries_real.yaml` (decision 0004) |
 | Fine-tuning candidates | 360 unlabelled (60 per dimension, 90 per evidence strength 0–3, 360 distinct ideas) | 2026-12-06 `python jobs/finetune/build_dataset.py --kb http://127.0.0.1:18006 --n 360` → `jobs/finetune/data/raw/candidates.jsonl` (git-ignored) |
-| Fine-tuning labels | 123 of 360 drafted by `openai/gpt-oss-20b` (run still going); 69 hand-checked (39 abstain, 30 scored) | 2026-12-08 count of `jobs/finetune/data/raw/drafts.jsonl` and `jobs/finetune/labels/human_checks.jsonl` |
+| Fine-tuning labels | 123 of 360 drafted by `openai/gpt-oss-20b` (run still going; drafts are on Muhammad Zain's laptop, not re-checked since) | 2026-12-08 count of `jobs/finetune/data/raw/drafts.jsonl` |
 | Replay determinism | decisions identical (25-record trace) | 2026-11-27 `python scripts/replay_run.py --trace <recorded>` |
+| Python tests (final code) | verdict 47 passed; `scripts/test_all.sh` exit 0 with 338 passed, 2 skipped in the 17 other modules listed; ruff, mypy, schema and registry checks pass | 2026-12-09 19:36 `docs/report/evidence/checks.txt` |
+| UI tests | not re-run on the final code (the UI changed in 5235b0e); last green `ui-tests` job: Actions run 48063281977 (PR #9, 2026-12-08) | `gh run list` |
+| KB integration | 21 passed on real Postgres and Qdrant (code before commit 16a39ee; not re-run on the final tag) | `docs/report/evidence/kb-integration-real-servers.txt` |
+| Real KB (3 sources) | 17,789 cards: hackernews 11,945, github 5,172, yc 672; re-run adds 0 | `docs/report/evidence/2026-12-08-ingestion.txt` |
+| KB in the cluster | 18,215 cards: hackernews 12,359, github 5,184, yc 672; second ingestion run adds 0 | `docs/report/evidence/D-knowledge-base.txt` §1b |
+| KB search in the cluster | median 156-202 ms, n=12 per mode (2026-12-09 00:39, code before 16a39ee; not re-run on the final tag) | `docs/report/evidence/kb-latency.txt` |
+| Load (no LLM, final tag) | 110 s: 35 validation runs, 0 errors, median 22.2 s, max 33.8 s; 39,390 health requests; gateway 2 to 4 to 5 replicas | `docs/report/evidence/resources-hpa.txt` |
+| Failed deploy (Jenkins build 13) | Deploy timed out, every service restored to 9186a22; `/api/health` 200 afterwards | `docs/report/evidence/I-jenkins-red.txt` |
+| Rollback (bad tag) | users got 200 throughout; all services back on 9645f4e | `docs/report/evidence/I-rollback.txt` |
+| NetworkPolicy | tools open; 12 other services blocked on 443 and 80 | `docs/report/evidence/C-netpol.txt` |
+| End-to-end | 0 checks failed | `docs/report/evidence/e2e.txt` |
+| Evidence relevance rule | nonsense ideas passing the gate 4/12 before, 0/12 after; 31 of 40 labelled-set ideas pass (2026-12-08, design measurement) | `docs/report/evidence/relevance-rule.txt` |
+| Retrieval, real KB (26 AI-proposed queries, provisional) | full KB hashing: keyword R@5 0.466, hybrid 0.447, hybrid_rerank (lexical) 0.360 | `docs/report/evidence/2026-12-09-retrieval.txt` |
+| Hand-checked fine-tuning labels | 69 (39 abstain, 30 scored), all by Muhammad Zain Bin Jabir | count of `jobs/finetune/labels/human_checks.jsonl`, 2026-12-09 |
+| Labelled tuning set | 40 ideas, 0 with a human verdict | `docs/report/evidence/H-eval-job.txt` |
 
 ## Known issues / decisions pending
-- On the synthetic fixture the lexical reranker does not beat plain hybrid (decision record 0004). Re-measure on real data with the cross-encoder.
-- The KB is in-memory (loaded from the snapshot). Works for the target size; Postgres/Qdrant backends are the next agent task.
+- Without an LLM the rule scores are coarse, tokens and cost are 0 in traces, and Discover only rephrases complaints. Demo with the hosted model (Groq free tier).
+- The Skeptic dropped no idea on real data in five niches; the drop path is shown by unit tests only.
+- What-if v2 re-runs the scorers, so its score can miss the promise (`e2e.txt` §3: promised 74.0, got 68.0).
+- The relevance rule matches words, not synonyms, so a real idea in unusual words can get INSUFFICIENT EVIDENCE.
+- `rollback_if_needed.sh` restores every service to the last good release (`I-rollback.txt`).
+- The retrieval default is a team decision (ADR 0004); the queries are still unconfirmed.
 - Clarifying-question VOI uses neutral prior scores (3.4) before evidence exists; documented in `steps/clarify.py`.
-- Internal what-if/challenge endpoints live on M3 as `/ideas/{id}/whatif|challenge` (the guide's `/runs/{id}/…` names may differ "if documented" — documented here).
-- Requests/limits in `k8s/` are the guide's starting values, **not** measurements yet.
+- Internal what-if/challenge endpoints live on M3 as `/ideas/{id}/whatif|challenge` instead of the guide's `/runs/{id}/...`.

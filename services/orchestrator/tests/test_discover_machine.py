@@ -162,3 +162,68 @@ def test_rank_order():
         ("NO-GO", "STABLE", 40),
         ("INSUFFICIENT_EVIDENCE", "STABLE", None),
     ]
+
+
+async def test_kb_fallback_skips_requests_in_posts_whose_author_built_the_answer():
+    """Discover offered "HN, I built InvoiceFast because I was frustrated with bloated invoicing tools" as an idea."""
+    from datetime import UTC, datetime
+
+    from ivcommon.schemas.core import EvidenceItem
+
+    def item(i: int, quote: str) -> EvidenceItem:
+        return EvidenceItem(
+            evidence_id=f"card_{i}#c0",
+            card_id=f"card_{i}",
+            quote=quote,
+            source="hackernews",
+            url=f"https://news.ycombinator.com/item?id={i}",
+            retrieved_at=datetime.now(UTC),
+        )
+
+    class Agents(FakeAgents):
+        async def search(self, *a, **kw):
+            return [
+                item(1, "Show HN: InvoiceFast. I was tired of bloated invoicing tools."),
+                item(
+                    2, "HN, I built InvoiceFast because I was frustrated with bloated invoicing tools for freelancers."
+                ),
+                item(3, "Freelancers here: is there an app that chases unpaid invoices for me?"),
+            ]
+
+    m = DiscoverMachine(
+        DiscoverContext(run_id="r", user_id="u", niche="invoicing"),
+        Agents(),
+        tracer=Tracer("r", send=False, echo=False),
+    )
+    gaps = await m._gaps_from_kb("invoicing")
+    assert [g["evidence_ids"] for g in gaps] == [["card_3#c0"]]
+
+
+async def test_concurrent_flushes_of_a_shared_tracer_send_each_record_once(monkeypatch):
+    """Discover's children share the parent's tracer and flush when they finish, at the same time."""
+    import asyncio
+
+    import httpx
+
+    sent: list[int] = []
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return None
+
+        async def post(self, url, json, headers, timeout):
+            await asyncio.sleep(0.01)
+            sent.extend(r["step_id"] for r in json)
+            return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr("ivcommon.tracing.httpx.AsyncClient", Client)
+    t = Tracer("r", echo=False)
+    for i in range(3):
+        t.record("x", "decision", i, i)
+    await asyncio.gather(t.flush(), t.flush(), t.flush())
+    t.record("x", "decision", 3, 3)
+    await t.flush()
+    assert sorted(sent) == [1, 2, 3, 4]

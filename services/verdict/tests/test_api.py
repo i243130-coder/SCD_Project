@@ -29,3 +29,10 @@ def test_post_whatif_bad_weights_422():
         "learning": 5,
     }
     assert client.post("/whatif", json=req).status_code == 422
+
+
+def test_repo_root_does_not_crash_inside_an_image():
+    from ivcommon.paths import repo_root
+
+    root = repo_root("/app/src/main.py")  # only three parents: parents[3] raised IndexError at import time
+    assert root == root.parent

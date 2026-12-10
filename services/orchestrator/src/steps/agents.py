@@ -11,6 +11,7 @@ import httpx
 from ivcommon.config import get_settings
 from ivcommon.http import internal_headers
 from ivcommon.schemas.core import DimensionScore, EvidenceItem, Objection, StudentProfile, Verdict
+from ivcommon.usage import USAGE_HEADER, add_usage, add_usage_header
 
 SCORER_DIMS: dict[str, tuple[str, ...]] = {
     "demand": ("demand_pain",),
@@ -30,9 +31,13 @@ class Agents(Protocol):
     async def cache_get(self, key: str) -> dict[str, Any] | None: ...
     async def cache_put(self, key: str, value: dict[str, Any]) -> None: ...
     async def extract_fields(self, idea_text: str) -> dict[str, Any]: ...
-    async def search(self, query: str, k: int = 10, filters: dict[str, Any] | None = None) -> list[EvidenceItem]: ...
+    async def kb_snapshot_id(self) -> str | None: ...
+    async def search(
+        self, query: str, k: int = 10, filters: dict[str, Any] | None = None, relevant_to: str | None = None
+    ) -> list[EvidenceItem]: ...
     async def scout(self, query: str, run_id: str) -> dict[str, Any]: ...
     async def score(self, scorer: str, payload: dict[str, Any], run_id: str) -> list[DimensionScore]: ...
+    async def estimate_effort(self, text: str, profile: StudentProfile) -> float | None: ...
     async def verdict(self, payload: dict[str, Any]) -> Verdict: ...
     async def whatif(self, payload: dict[str, Any]) -> Verdict: ...
     async def skeptic(self, payload: dict[str, Any]) -> list[Objection]: ...
@@ -40,10 +45,11 @@ class Agents(Protocol):
     async def suggest_change(self, payload: dict[str, Any]) -> str: ...
     async def save_verdict(self, v: Verdict) -> None: ...
     async def persist_run(self, run_id: str, state: str, context: dict[str, Any]) -> None: ...
+    async def create_run(self, run_id: str, user_id: str, kind: str, budget: float) -> None: ...
     async def publish(self, run_id: str, event: dict[str, Any]) -> None: ...
     # discover
     async def niches(self, profile: StudentProfile, niche: str | None) -> list[dict[str, Any]]: ...
-    async def gaps(self, niche_id: str) -> list[dict[str, Any]]: ...
+    async def gaps(self, niche_id: str | None, q: str | None = None) -> list[dict[str, Any]]: ...
     async def ideate(self, payload: dict[str, Any]) -> list[dict[str, Any]]: ...
     async def gap_analyse(self, idea: dict[str, Any]) -> dict[str, Any]: ...
 
@@ -56,6 +62,7 @@ class HttpAgents:
 
     async def _post(self, url: str, body: Any, run_id: str | None = None) -> Any:
         r = await self.c.post(url, json=body, headers=internal_headers(run_id))
+        add_usage_header(r.headers.get(USAGE_HEADER))
         r.raise_for_status()
         return r.json()
 
@@ -95,20 +102,45 @@ class HttpAgents:
     async def extract_fields(self, idea_text: str) -> dict[str, Any]:
         return await self._post(f"{self.s.ideation_url}/extract", {"text": idea_text})  # type: ignore[no-any-return]
 
-    async def search(self, query: str, k: int = 10, filters: dict[str, Any] | None = None) -> list[EvidenceItem]:
-        d = await self._post(f"{self.s.kb_url}/search", {"query": query, "k": k, "filters": filters or {}})
+    async def kb_snapshot_id(self) -> str | None:
+        return (await self._get(f"{self.s.kb_url}/snapshot") or {}).get("snapshot_id")
+
+    async def search(
+        self, query: str, k: int = 10, filters: dict[str, Any] | None = None, relevant_to: str | None = None
+    ) -> list[EvidenceItem]:
+        body = {"query": query, "k": k, "filters": filters or {}, "relevant_to": relevant_to}
+        d = await self._post(f"{self.s.kb_url}/search", body)
         return [EvidenceItem.model_validate(e) for e in d["results"]]
 
     async def scout(self, query: str, run_id: str) -> dict[str, Any]:
-        return await self._post(
-            f"{self.s.orchestrator_url.replace('orchestrator', 'scouts')}/scout",  # type: ignore[no-any-return]
-            {"source": "all", "query": query, "max_pages": 5},
-            run_id,
+        words = (await self._post(f"{self.s.kb_url}/topic_words", {"text": query}))["words"]
+        r = await self.c.post(
+            f"{self.s.scouts_url}/scout",
+            json={
+                "source": "all",
+                "query": " ".join(words[:5])[:200] or query[:200],
+                "relevant_to": query[:4000],
+                "max_pages": 1,
+            },
+            headers=internal_headers(run_id),
+            timeout=90,
         )
+        r.raise_for_status()
+        return r.json()  # type: ignore[no-any-return]
 
     async def score(self, scorer: str, payload: dict[str, Any], run_id: str) -> list[DimensionScore]:
         d = await self._post(f"{self.s.validators_url}/score/{scorer}", payload, run_id)
-        return [DimensionScore.model_validate(x) for x in d]
+        scores = [DimensionScore.model_validate(x) for x in d]
+        for s in scores:  # M10's usage travels with the score, because M9 sits in between
+            add_usage(s.extra.pop("usage", None))
+        return scores
+
+    async def estimate_effort(self, text: str, profile: StudentProfile) -> float | None:
+        """M9's own effort heuristic: without evidence it computes the features and calls no model."""
+        body = {"idea": {"text": text[:2000]}, "evidence": [], "profile": profile.model_dump()}
+        scores = await self._post(f"{self.s.validators_url}/score/feasibility", body)
+        hours = next((s["extra"].get("effort_hours") for s in scores if s["dimension"] == "feasibility"), None)
+        return None if hours is None else float(hours)
 
     async def verdict(self, payload: dict[str, Any]) -> Verdict:
         return Verdict.model_validate(await self._post(f"{self.s.verdict_url}/verdict", payload))
@@ -132,9 +164,19 @@ class HttpAgents:
         r = await self.c.patch(
             f"{self.s.profile_url}/runs/{run_id}",
             headers=internal_headers(run_id),
-            json={"state": state, "context": context, "spent_usd": context.get("budget", {}).get("cost_usd", 0.0)},
+            json={
+                "state": state,
+                "context": context,
+                "spent_usd": context.get("budget", {}).get("cost_usd", 0.0),
+                # lets what-if and challenge find this run by idea after a restart
+                **({"idea_id": context["idea_id"], "version": context["version"]} if context.get("idea_id") else {}),
+            },
         )
         r.raise_for_status()
+
+    async def create_run(self, run_id: str, user_id: str, kind: str, budget: float) -> None:
+        body = {"run_id": run_id, "user_id": user_id, "kind": kind, "budget_usd": budget}
+        await self._post(f"{self.s.profile_url}/runs", body, run_id)
 
     async def publish(self, run_id: str, event: dict[str, Any]) -> None:
         if self.redis is not None:
@@ -146,8 +188,10 @@ class HttpAgents:
     async def niches(self, profile: StudentProfile, niche: str | None) -> list[dict[str, Any]]:
         return await self._get(f"{self.s.analyst_url}/niches") or []  # type: ignore[no-any-return]
 
-    async def gaps(self, niche_id: str) -> list[dict[str, Any]]:
-        return await self._get(f"{self.s.analyst_url}/gaps", niche=niche_id) or []  # type: ignore[no-any-return]
+    async def gaps(self, niche_id: str | None, q: str | None = None) -> list[dict[str, Any]]:
+        """A niche's gaps, or (niche_id None) every gap; `q` keeps those that mention a word of it."""
+        params = {k: v for k, v in (("niche", niche_id), ("q", q)) if v}
+        return await self._get(f"{self.s.analyst_url}/gaps", **params) or []  # type: ignore[no-any-return]
 
     async def ideate(self, payload: dict[str, Any]) -> list[dict[str, Any]]:
         return await self._post(f"{self.s.ideation_url}/generate", payload)  # type: ignore[no-any-return]

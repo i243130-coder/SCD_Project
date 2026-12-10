@@ -44,6 +44,7 @@ class StateMachine[S: enum.Enum, C: BaseModel]:
         self.tracer = tracer
         self.max_steps = max_steps
         self.history: list[str] = [state.name]
+        self._running = False
 
     @property
     def done(self) -> bool:
@@ -70,18 +71,28 @@ class StateMachine[S: enum.Enum, C: BaseModel]:
         self.history.append(nxt.name)
         self.tracer.record("orchestrator", "decision", prev.name, nxt.name)
         await self.persist(nxt.name, self.context)
+        if self.done or self.paused:
+            await self.tracer.flush()  # after the last decision, so M13 sees how the run ended (failed runs too)
         await self.emit("state", {"from": prev.name, "to": nxt.name})
         return nxt
 
     async def run(self) -> S:
-        """Run until a terminal or waiting state."""
-        steps = 0
-        while not self.done and not self.paused:
-            await self.step()
-            steps += 1
-            if steps > self.max_steps:
-                raise RuntimeError("state machine exceeded max_steps")
-        return self.state
+        """Run until a terminal or waiting state. One loop per machine: an answer or approval that arrives while the
+        loop is still saving the step that paused it (state already WAITING_*) resumes the machine, and that same loop
+        carries on; a second loop would run every following step twice."""
+        if self._running:
+            return self.state
+        self._running = True
+        try:
+            steps = 0
+            while not self.done and not self.paused:
+                await self.step()
+                steps += 1
+                if steps > self.max_steps:
+                    raise RuntimeError("state machine exceeded max_steps")
+            return self.state
+        finally:
+            self._running = False
 
     def resume_to(self, state: S) -> None:
         self.state = state

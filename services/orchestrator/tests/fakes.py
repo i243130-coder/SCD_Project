@@ -110,9 +110,15 @@ class FakeAgents:
         self.events: list[dict[str, Any]] = []
         self.persisted: list[str] = []
         self.score_calls: list[str] = []
+        self.created_runs: list[str] = []
+        self.searches: list[Any] = []
+        self.search_down = False
+        self.check_fails = False
         self.saved: list[Verdict] = []
         self.cache: dict[str, Any] = {}
         self.versions = 1
+        self.gap_calls: list[Any] = []
+        self.gap_niches = ["n1", "n2"]  # the niches that have gaps, for "every gap"
 
     async def input_rail(self, text: str) -> dict[str, Any]:
         return {"decision": self.rail, "text": text, "reason": "test"}
@@ -136,7 +142,18 @@ class FakeAgents:
     async def extract_fields(self, idea_text: str) -> dict[str, Any]:
         return dict(self.fields)
 
-    async def search(self, query: str, k: int = 10, filters: dict[str, Any] | None = None) -> list[EvidenceItem]:
+    async def kb_snapshot_id(self) -> str | None:
+        return "snap1"
+
+    async def create_run(self, run_id: str, user_id: str, kind: str, budget: float) -> None:
+        self.created_runs.append(run_id)
+
+    async def search(
+        self, query: str, k: int = 10, filters: dict[str, Any] | None = None, relevant_to: str | None = None
+    ) -> list[EvidenceItem]:
+        if self.search_down:
+            raise ConnectionError("kb down")
+        self.searches.append((filters, relevant_to))
         return [ev(i) for i in range(self.n_evidence)]
 
     async def scout(self, query: str, run_id: str) -> dict[str, Any]:
@@ -169,6 +186,9 @@ class FakeAgents:
             )
         return out
 
+    async def estimate_effort(self, text: str, profile: StudentProfile) -> float | None:
+        return 400 if "full platform" in text else 80 if "one core feature" in text else self.effort
+
     async def verdict(self, payload: dict[str, Any]) -> Verdict:
         return ENGINE.decide(VerdictRequest.model_validate(payload), CFG)
 
@@ -179,6 +199,8 @@ class FakeAgents:
         return list(self.objections)
 
     async def check_claims(self, claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if self.check_fails:
+            raise ConnectionError("critic down")
         return [{"text": c["text"], "supported": self.supported, "reason": "fake"} for c in claims]
 
     async def suggest_change(self, payload: dict[str, Any]) -> str:
@@ -214,15 +236,19 @@ class FakeAgents:
             },
         ]
 
-    async def gaps(self, niche_id: str) -> list[dict[str, Any]]:
-        return [
+    async def gaps(self, niche_id: str | None, q: str | None = None) -> list[dict[str, Any]]:
+        self.gap_calls.append((niche_id, q))
+        out = [
             {
-                "id": f"gap_{niche_id}",
-                "niche_id": niche_id,
+                "id": f"gap_{n}",
+                "niche_id": n,
                 "description": "RSVP tracking is painful",
+                "need": "track RSVPs",
                 "evidence_ids": ["card_0001#c0"],
             }
+            for n in ([niche_id] if niche_id else self.gap_niches)
         ]
+        return [g for g in out if not q or set(q.lower().split()) & set(g["description"].lower().split())]
 
     async def ideate(self, payload: dict[str, Any]) -> list[dict[str, Any]]:
         return payload.get("_ideas") or [

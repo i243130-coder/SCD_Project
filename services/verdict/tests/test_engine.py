@@ -370,10 +370,46 @@ def test_whatif_gate_fix_for_feasibility():
     assert any(c.startswith("reduce scope by 60 hours") for c in changes)
 
 
+def test_whatif_never_advises_a_scope_below_the_base_effort():
+    req = make_req(4.5, effort=130, hours=2, weeks=4, team=1)  # 8 h available
+    changes = [o.change for o in decide(req, CFG).what_would_make_go]
+    assert any(c.startswith("add ") for c in changes)
+    assert not any(c.startswith("reduce scope") for c in changes)
+
+
 def test_whatif_gate_fix_for_duplicate():
     scores = {d: 4.5 for d in DIMENSIONS} | {"differentiation": 2.0}
     v = decide(make_req(scores, duplicate_of="Notion"), CFG)
     assert any(o.change == "raise differentiation to 3" for o in v.what_would_make_go)
+
+
+def test_whatif_combines_dimensions_when_one_is_not_enough():
+    opts = decide(make_req(2.6), CFG).what_would_make_go
+    assert opts and all(o.new_verdict == "GO" and " and raise " in o.change and o.dimension is None for o in opts)
+    two_breaches = {d: 4.5 for d in DIMENSIONS} | {"risk": 1.0, "competition": 1.0}
+    assert (
+        "raise competition" in (c := decide(make_req(two_breaches), CFG).what_would_make_go[0].change) and "risk" in c
+    )
+
+
+def test_whatif_makes_a_borderline_go_safer():
+    # Section 5.4 step 3: raise Competition from 2 to 3. With Competition as the least certain score it is STABLE.
+    change = "raise competition by 1 (to 3)"
+    opts = {o.change: o for o in decide(make_req(WORKED), CFG).what_would_make_go}
+    assert opts[change].new_score == pytest.approx(73.5)
+    conf = {d: 0.8 for d in DIMENSIONS} | {"competition": 0.6}
+    first = decide(make_req(WORKED, conf=conf), CFG).what_would_make_go[0]
+    assert (first.change, first.new_stability) == (change, "STABLE")
+
+
+def test_whatif_hours_options_are_realistic_and_reach_go():
+    assert decide(make_req(4.5, effort=3040), CFG).what_would_make_go == []  # would need 127 hours/week
+    opts = decide(make_req(3.0, effort=300), CFG).what_would_make_go  # enough hours alone give PIVOT 60
+    assert opts and all(o.new_verdict == "GO" and o.apply and " and raise " in o.change for o in opts)
+
+
+def test_whatif_offers_nothing_for_a_blocked_idea():
+    assert decide(make_req(4.5, blocker="weapons"), CFG).what_would_make_go == []
 
 
 # ---------------------------------------------------------------- determinism

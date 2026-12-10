@@ -1,0 +1,13 @@
+Relevance rule for evidence (services/kb/src/search.py keep_relevant), 2026-12-08 23:50, snapshot 17,789 cards / 19,509 chunks, sha256 00f27aa9...
+Why: the first e2e run gave a nonsense idea (whale-song wristband) GO 82, because any two shared words counted as related evidence.
+How: for each rule, over ALL chunks (an upper bound of what a search can return): how many labelled-relevant cards of eval/retrieval/queries_real.yaml are kept
+(those labels are AI-proposed, not human-confirmed) and how many nonsense ideas reach 3 sources on 2 platforms. Verdicts were not looked at for this choice.
+The threshold was chosen on 12 nonsense ideas written beforehand; the last line is a held-out set of 8 others, run once after choosing.
+Earlier sweep (minimum 2 words for every text): IDF share 0.20 -> 3/12 nonsense pass, 34/40 labelled-set ideas pass; 0.25 -> 0/12, 30/40; 0.30 -> 0/12, 27/40; 0.40 -> 0/12, 15/40
+
+N 19509 queries 26
+FINAL                  labelled-relevant kept 78/95; nonsense passing gate 0/12 cards [0, 4, 4, 2, 1, 2, 5, 11, 4, 0, 17, 0]; labelled-set ideas passing gate 31/40
+current (count only)   labelled-relevant kept 78/95; nonsense passing gate 4/12 cards [13, 11, 11, 2, 36, 2, 115, 61, 4, 5, 53, 0]; labelled-set ideas passing gate 36/40
+held-out nonsense passing gate [False, False, False, False, False, False, False, False] [0, 3, 1, 5, 3, 0, 0, 12]
+
+Limit: this is word matching. It cannot see synonyms, so a real idea in unusual words can still be INSUFFICIENT_EVIDENCE.

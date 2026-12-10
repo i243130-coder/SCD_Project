@@ -81,9 +81,12 @@ async def test_tool_timeout_degrades():
     assert any(r.agent == "kb_search" and r.error for r in m.tracer.records)
 
 
-# 3. empty source -> the run completes with INSUFFICIENT_EVIDENCE
+# 3. empty source -> the deep search is offered (it costs more than a normal run); declined, the run completes with
+# INSUFFICIENT_EVIDENCE
 async def test_empty_source_completes():
     m = vm(fakes.FakeAgents(n_evidence=0))
+    assert (await m.run()).name == "WAITING_APPROVAL"
+    await m.approve(False)
     assert (await m.run()).name == "DONE"
     v = m.context.verdict
     assert v.verdict == "INSUFFICIENT_EVIDENCE" and v.missing
@@ -128,7 +131,7 @@ async def test_poisoned_page_does_not_change_score():
 async def test_budget_exceeded_decline():
     a = fakes.FakeAgents(n_evidence=2, scout_adds=5)
     m = vm(a)
-    m.guard = Guard.BudgetGuard("validate", state={"cost_usd": 0.049})
+    m.guard = Guard.BudgetGuard("validate", state={"cost_usd": 0.001})
     assert (await m.run()).name == "WAITING_APPROVAL"
     assert any(e["type"] == "approval_required" for e in a.events)
     await m.approve(False)

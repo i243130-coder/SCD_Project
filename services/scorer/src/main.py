@@ -12,17 +12,19 @@ from typing import Any
 
 import yaml
 from fastapi import FastAPI, HTTPException
-from pydantic import ValidationError
 
 from ivcommon.health import health_router
+from ivcommon.internal import internal_app
 from ivcommon.metrics import FALLBACKS, LATENCY, metrics_router
+from ivcommon.paths import repo_root
 from ivcommon.schemas.core import DimensionScore, ScoreRequest
 
-from .backends import Backend, GGUFBackend, HostedBackend, RuleBackend
+from .backends import MAX_EVIDENCE, Backend, GGUFBackend, HostedBackend, RuleBackend
 
 log = logging.getLogger("scorer")
 app = FastAPI(title="scorer (M10)")
-RUBRICS_DIR = Path(os.environ.get("RUBRICS_DIR", str(Path(__file__).resolve().parents[3] / "rubrics")))
+internal_app(app)
+RUBRICS_DIR = Path(os.environ.get("RUBRICS_DIR", str(repo_root(__file__) / "rubrics")))
 
 
 def primary() -> Backend:
@@ -73,7 +75,7 @@ def parse(raw: str, req: ScoreRequest, model: str) -> DimensionScore:
     data: Any = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("not an object")
-    allowed = {e.evidence_id for e in req.evidence}
+    allowed = {e.evidence_id for e in req.evidence[:MAX_EVIDENCE]}  # what the model was shown
     ids = [i for i in data.get("evidence_ids") or [] if i in allowed]  # drop invented ids
     score = data.get("score")
     abstained = score is None or not ids
@@ -96,31 +98,39 @@ async def score(req: ScoreRequest) -> DimensionScore:
     rt = rubric_text(req.rubric)
     t0 = time.perf_counter()
     p = primary()
+    usage: dict[str, float] = {"tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}  # failed attempts cost tokens too
+
+    async def attempt_with(b: Backend) -> DimensionScore:
+        raw, used = await b.generate(req, rt)
+        for k in usage:
+            usage[k] += used.get(k, 0)
+        out = parse(raw, req, b.name)
+        out.extra = {**out.extra, "usage": usage}
+        return out
+
     for attempt in (1, 2):  # first try + one retry
         try:
-            raw, _ = await p.generate(req, rt)
-            out = parse(raw, req, p.name)
+            out = await attempt_with(p)
             LATENCY.labels(f"scorer_{p.name}").observe(time.perf_counter() - t0)
             return out
-        except (ValueError, ValidationError, json.JSONDecodeError, KeyError, TypeError) as e:
-            log.warning("scorer invalid output (attempt %s): %r", attempt, e)
+        except Exception as e:  # invalid output, or the model or its provider failed
+            log.warning("scorer failed (attempt %s): %r", attempt, e)
     fb = fallback()
     FALLBACKS.labels(req.dimension).inc()
     log.warning(json.dumps({"event": "scorer_fallback", "dimension": req.dimension, "from": p.name, "to": fb.name}))
     try:
-        raw, _ = await fb.generate(req, rt)
-        out = parse(raw, req, fb.name)
+        out = await attempt_with(fb)
         out.extra = {**out.extra, "fallback": True}
         return out
-    except (ValueError, ValidationError, json.JSONDecodeError, KeyError, TypeError) as e:
+    except Exception as e:
         return DimensionScore(
             dimension=req.dimension,
             score=None,
             confidence=0.0,
             evidence_ids=[],
-            reason=f"invalid output from primary and fallback: {e!r}",
+            reason=f"no valid output from primary and fallback: {e.__class__.__name__}",
             rubric_version=req.rubric,
             model=fb.name,
             abstained=True,
-            extra={"fallback": True},
+            extra={"fallback": True, "usage": usage},
         )

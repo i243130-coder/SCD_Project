@@ -15,14 +15,17 @@ from fastapi.responses import HTMLResponse
 from ivcommon.config import get_settings
 from ivcommon.health import health_router
 from ivcommon.http import internal_headers
+from ivcommon.internal import internal_app
 from ivcommon.metrics import metrics_router
+from ivcommon.paths import repo_root
 from ivcommon.schemas.core import TraceRecord
 
 from .drift import report
 from .traces import TraceStore
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = repo_root(__file__)
 app = FastAPI(title="agentops (M13)")
+internal_app(app, open_paths=("/dashboard",))
 app.include_router(health_router("agentops"))
 app.include_router(metrics_router())
 DRIFT_DIR = Path(os.environ.get("DRIFT_DIR", "/traces/drift"))

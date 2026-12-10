@@ -1,0 +1,44 @@
+# Monitoring evidence, 2026-12-09T12:41:11Z
+$ bash scripts/monitoring_up.sh   (images pulled slowly; first run timed out waiting, re-run is idempotent)
+$ kubectl -n monitoring get pods
+NAME                          READY   STATUS    RESTARTS   AGE
+grafana-7cd5c4f654-ffms4      1/1     Running   0          16m
+prometheus-5688f46746-ndpmp   1/1     Running   0          16m
+$ kubectl -n monitoring top pods
+NAME                          CPU(cores)   MEMORY(bytes)   
+grafana-7cd5c4f654-ffms4      4m           55Mi            
+prometheus-5688f46746-ndpmp   11m          27Mi            
+$ kubectl -n monitoring get deploy -o wide (limits 300Mi each => 600Mi ceiling)
+
+$ Grafana health / provisioned datasource and dashboard (anonymous viewer)
+{
+  "database": "ok",
+  "version": "11.3.1",
+  "commit": "64b556c137a1d9bcacd19ccb16c4cf138c78ca40"
+}
+idea-validator Idea Validator — AgenticOps
+
+$ Prometheus targets
+16 targets, 15 up: ['agentops', 'analyst', 'critic', 'gateway', 'gateway', 'ideation', 'kb', 'orchestrator', 'profile', 'scorer', 'scouts', 'tools', 'validators', 'verdict', 'verdict']
+
+$ traffic: scripts/e2e_test.py User class against http://127.0.0.1:8088/api (throwaway smoke-e2e-mon-*@example.com account, profile, 1 injection (422), 3+3+2 validations incl. a repeated idea for a cache hit)
+
+$ every dashboard query via Grafana POST /api/ds/query (instant, last 1h); None = no events yet
+[1] Cost per verdict (USD, p50/p95) / A: histogram_quantile(0.5, sum(rate(verdict_cost_usd_bucket[1h])) by (le))
+     series: 1 [({}, 0.008333333333333333)] 
+[1] Cost per verdict (USD, p50/p95) / B: histogram_quantile(0.95, sum(rate(verdict_cost_usd_bucket[1h])) by (le))
+     series: 1 [({}, 0.04399999999999999)] 
+[2] Latency per agent (p95, s) / A: histogram_quantile(0.95, sum(rate(agent_latency_seconds_bucket[15m])) by (le, agent))
+     series: 18 [({'agent': 'feasibility_scorer'}, 0.9500000000000001), ({'agent': 'skeptic'}, 0.48750000000000004), ({'agent': 'input_rail'}, 0.019750000000000004), ({'agent': 'verdict_cache'}, 0.009416666666666667)] 
+[3] Cache hit rate / A: sum(rate(cache_hits_total[15m])) by (kind) / (sum(rate(cache_hits_total[15m])) by (kind) + sum(rate(cache_misses_total[15m])) by (kind))
+     series: 2 [({'kind': 'retrieval'}, 0), ({'kind': 'verdict'}, 0.2)] 
+[4] Scorer fallbacks / A: sum(increase(scorer_fallback_total[1h])) by (dimension)
+     series: 1 [({}, None)] 
+[5] Approvals (requested / approved / declined) / A: sum(increase(approvals_total[1h])) by (decision)
+     series: 2 [({'decision': 'requested'}, 1.0841128395921589), ({'decision': 'approved'}, 1.0841128395921589)] 
+[6] Blocked injections / A: sum(increase(injections_blocked_total[1h])) by (where)
+     series: 1 [({'where': 'input_rail'}, 1.0632138433258542)] 
+[7] Blocked fetches (allow-list / robots / budget) / A: sum(increase(fetch_blocked_total[1h])) by (reason)
+     series: 1 [({}, None)] 
+[8] Requests by status / A: sum(rate(http_requests_total[5m])) by (status)
+     series: 4 [({'status': '200'}, 0.3506303585914854), ({'status': '202'}, 0.021339112406124967), ({'status': '201'}, 0.007145815057915626), ({'status': '422'}, 0)] 

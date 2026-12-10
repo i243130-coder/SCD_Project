@@ -1,0 +1,71 @@
+# F: verdict engine unit tests (gates, thresholds, floor, confidence, sensitivity, challenge, what-if) and the worked example
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:04:18 +0500   container iv-test:full (service code identical to the deployed image tag 9645f4e)
+# No LLM is involved: the verdict engine (M11) is plain deterministic code.
+
+$ python -m pytest -p no:cacheprovider services/verdict -k worked_example -v
+============================= test session starts ==============================
+configfile: pyproject.toml
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 47 items / 45 deselected / 2 selected
+
+services/verdict/tests/test_api.py::test_post_verdict_worked_example PASSED [ 50%]
+services/verdict/tests/test_engine.py::test_worked_example PASSED        [100%]
+
+======================= 2 passed, 45 deselected in 2.71s =======================
+
+$ python -m pytest -p no:cacheprovider services/verdict -v
+============================= test session starts ==============================
+configfile: pyproject.toml
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 47 items
+
+services/verdict/tests/test_api.py::test_health_and_ready PASSED         [  2%]
+services/verdict/tests/test_api.py::test_post_verdict_worked_example PASSED [  4%]
+services/verdict/tests/test_api.py::test_post_whatif_bad_weights_422 PASSED [  6%]
+services/verdict/tests/test_api.py::test_repo_root_does_not_crash_inside_an_image PASSED [  8%]
+services/verdict/tests/test_engine.py::test_evidence_gate_two_sources_is_insufficient PASSED [ 10%]
+services/verdict/tests/test_engine.py::test_evidence_gate_three_sources_one_platform_is_insufficient PASSED [ 12%]
+services/verdict/tests/test_engine.py::test_evidence_gate_three_sources_two_platforms_passes PASSED [ 14%]
+services/verdict/tests/test_engine.py::test_feasibility_gate_effort_equal_available_passes PASSED [ 17%]
+services/verdict/tests/test_engine.py::test_feasibility_gate_effort_plus_one_is_no_go_with_gap PASSED [ 19%]
+services/verdict/tests/test_engine.py::test_risk_gate_blocker_is_no_go_naming_it PASSED [ 21%]
+services/verdict/tests/test_engine.py::test_duplicate_gate_low_differentiation_is_no_go_naming_product PASSED [ 23%]
+services/verdict/tests/test_engine.py::test_duplicate_gate_differentiation_three_passes PASSED [ 25%]
+services/verdict/tests/test_engine.py::test_gate_order_evidence_before_risk PASSED [ 27%]
+services/verdict/tests/test_engine.py::test_abstained_dimension_is_insufficient_and_listed PASSED [ 29%]
+services/verdict/tests/test_engine.py::test_threshold_exactly_70_is_go PASSED [ 31%]
+services/verdict/tests/test_engine.py::test_threshold_69_99_is_pivot PASSED [ 34%]
+services/verdict/tests/test_engine.py::test_threshold_exactly_50_is_pivot PASSED [ 36%]
+services/verdict/tests/test_engine.py::test_threshold_49_99_is_no_go PASSED [ 38%]
+services/verdict/tests/test_engine.py::test_floor_breach_turns_go_into_pivot_and_names_weakest PASSED [ 40%]
+services/verdict/tests/test_engine.py::test_floor_exactly_1_5_is_go PASSED [ 42%]
+services/verdict/tests/test_engine.py::test_learning_zero_does_not_breach_floor PASSED [ 44%]
+services/verdict/tests/test_engine.py::test_confidence_exactly_half_proceeds PASSED [ 46%]
+services/verdict/tests/test_engine.py::test_confidence_just_below_half_is_insufficient PASSED [ 48%]
+services/verdict/tests/test_engine.py::test_confidence_formula_numeric PASSED [ 51%]
+services/verdict/tests/test_engine.py::test_every_preset_sums_to_100 PASSED [ 53%]
+services/verdict/tests/test_engine.py::test_bad_config_is_rejected PASSED [ 55%]
+services/verdict/tests/test_engine.py::test_weight_redistribution_keeps_sum_and_is_proportional PASSED [ 57%]
+services/verdict/tests/test_engine.py::test_sensitivity_has_exactly_14_runs PASSED [ 59%]
+services/verdict/tests/test_engine.py::test_sensitivity_reports_known_flip PASSED [ 61%]
+services/verdict/tests/test_engine.py::test_far_from_threshold_is_stable PASSED [ 63%]
+services/verdict/tests/test_engine.py::test_challenge_one_objection PASSED [ 65%]
+services/verdict/tests/test_engine.py::test_challenge_three_objections_capped PASSED [ 68%]
+services/verdict/tests/test_engine.py::test_challenge_confidence_never_below_zero PASSED [ 70%]
+services/verdict/tests/test_engine.py::test_challenge_applied_through_decide PASSED [ 72%]
+services/verdict/tests/test_engine.py::test_whatif_empty_when_already_go PASSED [ 74%]
+services/verdict/tests/test_engine.py::test_whatif_returns_smallest_delta PASSED [ 76%]
+services/verdict/tests/test_engine.py::test_whatif_prefers_stable_go PASSED [ 78%]
+services/verdict/tests/test_engine.py::test_whatif_gate_fix_for_feasibility PASSED [ 80%]
+services/verdict/tests/test_engine.py::test_whatif_never_advises_a_scope_below_the_base_effort PASSED [ 82%]
+services/verdict/tests/test_engine.py::test_whatif_gate_fix_for_duplicate PASSED [ 85%]
+services/verdict/tests/test_engine.py::test_whatif_combines_dimensions_when_one_is_not_enough PASSED [ 87%]
+services/verdict/tests/test_engine.py::test_whatif_makes_a_borderline_go_safer PASSED [ 89%]
+services/verdict/tests/test_engine.py::test_whatif_hours_options_are_realistic_and_reach_go PASSED [ 91%]
+services/verdict/tests/test_engine.py::test_whatif_offers_nothing_for_a_blocked_idea PASSED [ 93%]
+services/verdict/tests/test_engine.py::test_determinism_byte_identical PASSED [ 95%]
+services/verdict/tests/test_engine.py::test_worked_example PASSED        [ 97%]
+services/verdict/tests/test_engine.py::test_no_llm_in_verdict_service PASSED [100%]
+
+============================== 47 passed in 2.52s ==============================

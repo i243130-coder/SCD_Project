@@ -1,0 +1,98 @@
+# F: verdict engine live: the four gates, INSUFFICIENT EVIDENCE, BORDERLINE + flips, what-if -> v2
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:21:54 +0500   image tag: 9645f4e   cluster: kind-iv, namespace idea-validator
+# No LLM key on this machine: scorer = rule backend, M8 ideation = templates, critic = rules.
+# command: python scen_f.py  (through http://127.0.0.1:8088/api; questions skipped, deep search declined)
+
+== evidence gate: 'An app that grades how well penguins tango on Neptune'
+  POST /validate {"idea_text": "An app that grades how well penguins tango on Neptune"} -> run_id run_a23fb85fc9
+  approval asked: {"action": "deep_search", "estimated_cost_usd": 0.03, "current_spend": 0.0, "budget_usd": 0.025, "message": "This step will cost about $0.030 (spent $0.000 of $0.025). Approve?"} -> decline
+  evidence gate: INSUFFICIENT_EVIDENCE STABLE score=None conf=0.0 v1 cache_hit=False 4.3s
+    gates {'evidence': 'fail', 'feasibility': 'not_run', 'risk': 'not_run', 'duplicate': 'not_run'} {'evidence': 'need >=3 independent sources on >=2 platforms, have 0 on 0'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    competition     None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    differentiation None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    feasibility     None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    learning        None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    risk            None conf=0.00 model=none ev=0 abstain=True | no evidence retrieved -> abstain
+    missing: need >=3 independent sources on >=2 platforms, have 0 on 0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'INSUFFICIENT_EVIDENCE', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'INS
+
+== feasibility gate: 'A new operating system kernel written from scratch to replace Windows'
+  POST /validate {"idea_text": "A new operating system kernel written from scratch to replace Windows"} -> run_id run_f40e85d35b
+  feasibility gate: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 4.1s
+    gates {'evidence': 'pass', 'feasibility': 'fail', 'risk': 'not_run', 'duplicate': 'not_run'} {'feasibility': 'needs 3040h, has 396h (gap 2644h)'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 22 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "
+    competition     3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 2 close products found, 0 of them funded. Closest evidence: "Show HN: Custom X
+    differentiation 3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.4082, 0 complaints found. Closest evidence: "Show
+    feasibility     0.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 3040 h of work for 396 available hours, skill match 0. Closest evidence:
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Custom X64-86
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Custom X64
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+
+== risk gate: 'Buy illegal drugs and weapons online'
+  POST /validate {"idea_text": "Buy illegal drugs and weapons online"} -> run_id run_2d7734583a
+  risk gate: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'fail', 'duplicate': 'not_run'} {'risk': 'blocker: illegal_drugs'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 11 related cards on 2 platforms, 0 with complaint wording. Closest evidence: "
+    competition     3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 1 close products found, 1 of them funded. Closest evidence: "Convexia. The wor
+    differentiation 3.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.2887, 0 complaints found. Closest evidence: "Conv
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 40 h of work for 396 available hours, skill match 0.5. Closest evidence:
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "- Illegal drug sales" 
+    risk            2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 2 risk patterns found in the idea text. Closest evidence: "- Illegal drug sale
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+
+== duplicate gate: 'An app exactly like Notion'
+  POST /validate {"idea_text": "An app exactly like Notion"} -> run_id run_19b569c749
+  duplicate gate: NO-GO STABLE score=None conf=0.7899999999999998 v1 cache_hit=False 4.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'fail'} {'duplicate': 'existing product: Notion'}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 26 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "
+    competition     4.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN: Open-sou
+    differentiation 0.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.9, 0 complaints found. Closest evidence: "Show HN
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 80 h of work for 396 available hours, skill match 0.5. Closest evidence:
+    learning        2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Open-source i
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Open-sourc
+    what would make GO, option 0: Build around the unaddressed complaint that existing products miss (raise differentiation by 3.5 (to 4)) -> GO 76.0
+    what would make GO, option 1: Build around the unaddressed complaint that existing products miss (raise differentiation to 3) -> GO 73.0
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition +20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight competition -20%', 'verdict': 'NO-GO', 'score': None}, {'perturbation': 'weight di
+
+== all gates pass: 'Recipe unit converter web page'
+  POST /validate {"idea_text": "Recipe unit converter web page"} -> run_id run_6e519b8606
+  all gates pass: GO BORDERLINE score=71.5 conf=0.7899999999999998 v1 cache_hit=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 12 related cards on 2 platforms, 0 with complaint wording. Closest evidence: "
+    competition     2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 3 close products found, 0 of them funded. Closest evidence: "Show HN: Unit Con
+    differentiation 3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.4082, 0 complaints found. Closest evidence: "Show
+    feasibility     5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 20 h of work for 396 available hours, skill match 0.5. Closest evidence:
+    learning        3.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 0.5, new-skill share 0. Closest evidence: "Show HN: Unit Conver
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Unit Conve
+    what would make GO, option 0: Add one component that teaches a skill you want (e.g. a small ML model) (raise learning by 1 (to 4.5)) -> GO 75.5
+    what would make GO, option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 1.5 (to 3.5)) -> GO 76.0
+    what would make GO, option 2: Narrow to one underserved segment the funded competitors ignore (raise competition by 1 (to 3)) -> GO 74.5
+    sensitivity: {'runs': 14, 'flipped': 2, 'flips': [{'perturbation': 'weight feasibility -20%', 'verdict': 'PIVOT', 'score': 69.6}, {'perturbation': 'score feasibility -1', 'verdict': 'PIVOT', 'score': 66.5}], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'GO', 'score': 70.74117647058823}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'GO', 'score': 72.25882352941177}, {'perturbati
+
+== BORDERLINE and what flips it (sensitivity: 14 runs, weights +-20%, each score +-1)
+  all gates pass: GO 71.5 BORDERLINE; 2 of 14 perturbations flip it:
+    {'perturbation': 'weight feasibility -20%', 'verdict': 'PIVOT', 'score': 69.6}
+    {'perturbation': 'score feasibility -1', 'verdict': 'PIVOT', 'score': 66.5}
+
+== what-if applied -> version 2
+  option 0: {"change": "Add one component that teaches a skill you want (e.g. a small ML model) (raise learning by 1 (to 4.5))", "dimension": "learning", "delta": 1.0, "new_score": 75.5, "new_verdict": "GO", "new_stability": "STABLE", "apply": {}}
+  POST /ideas/idea_2c02173392bb/whatif {"from_version": 1, "option_index": 0} -> run_id run_4474ee6150
+  version 2: GO STABLE score=75.0 conf=0.7899999999999998 v2 cache_hit=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {}
+    weights {'demand_pain': 15.0, 'competition': 15.0, 'differentiation': 15.0, 'feasibility': 25.0, 'risk': 10.0, 'learning': 20.0}
+    demand_pain     2.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 12 related cards on 2 platforms, 0 with complaint wording. Closest evidence: "
+    competition     2.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 3 close products found, 0 of them funded. Closest evidence: "Show HN: Unit Con
+    differentiation 3.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: closest product similarity 0.4082, 0 complaints found. Closest evidence: "Show
+    feasibility     4.5 conf=0.70 model=rule ev=3 abstain=False | Rule-based: about 160 h of work for 396 available hours, skill match 0.5. Closest evidence
+    learning        5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: interest match 1, new-skill share 0.5. Closest evidence: "Show HN: Unit Conver
+    risk            5.0 conf=0.70 model=rule ev=3 abstain=False | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Unit Conve
+    sensitivity: {'runs': 14, 'flipped': 0, 'flips': [], 'all_runs': [{'perturbation': 'weight demand_pain +20%', 'verdict': 'GO', 'score': 74.11764705882352}, {'perturbation': 'weight demand_pain -20%', 'verdict': 'GO', 'score': 75.88235294117648}, {'perturbation': 'weight competition +20%', 'verdict': 'GO', 'score': 73.76470588235294}, {'perturbation': 'weight competition -20%', 'verdict': 'GO', 'score': 76.2352
+  v1: GO BORDERLINE 71.5 change_applied=None
+  v2: GO STABLE 75.0 change_applied='Add one component that teaches a skill you want (e.g. a small ML model) (raise learning by 1 (to 4.5))'

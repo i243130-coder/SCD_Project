@@ -32,13 +32,13 @@ class VectorStore(Protocol):
 def keyword_sql(query: str, n: int, filters: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     """FTS query with the filters applied in SQL. Terms are OR-ed (like BM25: any term can match, more matching
     terms rank higher) rather than `websearch_to_tsquery`, which ANDs every word and returns almost nothing for a
-    long problem description. Terms come from `tokens()` ([a-z0-9]+ only), so the tsquery string cannot inject
-    tsquery operators; all values are bound parameters."""
+    long problem description. Each term is ranked on its own and weighted by its rarity: `ts_rank_cd` over the whole
+    OR query ignores rarity and took about 5 s on 19,509 chunks. All values are bound parameters."""
     terms = sorted(set(tokens(query)))
     if not terms:
         return None
-    where = ["ch.tsv @@ q.query"]
-    params: dict[str, Any] = {"tsq": " | ".join(terms), "n": n}
+    where = ["TRUE"]
+    params: dict[str, Any] = {"terms": terms, "n": n}
     if filters.get("source"):
         where.append("c.source = ANY(:sources)")
         params["sources"] = list(filters["source"])
@@ -52,11 +52,14 @@ def keyword_sql(query: str, n: int, filters: dict[str, Any]) -> tuple[str, dict[
         where.append("ch.date <= :date_to")
         params["date_to"] = to_date(filters["date_to"])
     sql = (
-        "SELECT ch.chunk_id, ts_rank_cd(ch.tsv, q.query, 1) AS score "
-        "FROM kb.chunks ch JOIN kb.cards c ON c.id = ch.card_id "
-        "CROSS JOIN to_tsquery('english', :tsq) AS q(query) "
+        "WITH total AS (SELECT count(*)::float AS n FROM kb.chunks), "
+        "terms AS (SELECT DISTINCT plainto_tsquery('english', w) AS q FROM unnest(CAST(:terms AS text[])) AS w), "
+        "idf AS MATERIALIZED (SELECT q, ln(1 + n / (1 + (SELECT count(*) FROM kb.chunks x WHERE x.tsv @@ q))) AS idf "
+        "FROM terms, total WHERE numnode(q) > 0) "
+        "SELECT ch.chunk_id, sum(idf.idf * ts_rank(ch.tsv, idf.q, 1)) AS score "
+        "FROM idf JOIN kb.chunks ch ON ch.tsv @@ idf.q JOIN kb.cards c ON c.id = ch.card_id "
         f"WHERE {' AND '.join(where)} "
-        "ORDER BY score DESC, ch.chunk_id LIMIT :n"
+        "GROUP BY ch.chunk_id ORDER BY score DESC, ch.chunk_id LIMIT :n"
     )
     return sql, params
 
@@ -82,6 +85,7 @@ class StoreIndex:
         self.kw = keyword_store or PgKeywordStore(engine)
         self._chunks: list[Chunk] = []
         self._pos: dict[str, int] = {}
+        self._share: dict[str, float] = {}
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ rankings
@@ -166,6 +170,21 @@ class StoreIndex:
     def n_chunks(self) -> int:
         return self._count(chunks)
 
+    def doc_share(self, words: list[str]) -> dict[str, float]:
+        """Share of chunks containing each word, counted with the GIN index and kept until the next reload."""
+        missing = [w for w in words if w not in self._share]
+        if missing:
+            total = max(1, self.n_chunks())
+            # an English stop word gives an empty tsquery that matches nothing: it is the most common kind of word
+            q = text(
+                "SELECT CASE WHEN numnode(q) = 0 THEN :total ELSE (SELECT count(*) FROM kb.chunks WHERE tsv @@ q) END "
+                "FROM plainto_tsquery('english', :w) AS q"
+            )
+            with self.engine.connect() as conn:
+                for w in missing:
+                    self._share[w] = int(conn.execute(q, {"w": w, "total": total}).scalar_one()) / total
+        return {w: self._share[w] for w in words}
+
     def _count(self, table: Any) -> int:
         with self.engine.connect() as conn:
             return int(conn.execute(select(func.count()).select_from(table)).scalar_one())
@@ -178,7 +197,7 @@ class StoreIndex:
 
     def refresh(self) -> None:
         with self._lock:
-            self._chunks, self._pos = [], {}
+            self._chunks, self._pos, self._share = [], {}, {}
 
 
 def open_store_index(embedder: Embedder, db_url: str | None = None, qdrant_url: str | None = None) -> StoreIndex:

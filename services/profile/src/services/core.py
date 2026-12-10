@@ -128,6 +128,9 @@ class IdeaService:
         n = await self.repo.max_version(idea_id) + 1
         return await self.repo.add_version(IdeaVersion(idea_id=idea_id, version=n, text=text, change_applied=change))
 
+    async def get(self, idea_id: str) -> Idea | None:
+        return await self.repo.get(idea_id)
+
     async def list_for_user(self, uid: str) -> list[dict[str, Any]]:
         out = []
         for i in await self.repo.for_user(uid):
@@ -223,6 +226,9 @@ class RunService:
 
     async def get(self, rid: str) -> Run | None:
         return await self.repo.get(rid)
+
+    async def finished_for(self, idea_id: str, version: int) -> Run | None:
+        return await self.repo.finished_for(idea_id, version)
 
     async def unfinished(self, max_age_hours: float = 24) -> list[Run]:
         """Runs the orchestrator should resume after a restart (not DONE/FAILED, started recently)."""

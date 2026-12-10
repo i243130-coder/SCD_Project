@@ -24,9 +24,13 @@ class BudgetState:
     pages: int = 0
     steps: int = 0
     cost_usd: float = 0.0
+    estimated_usd: float = 0.0  # the part of cost_usd that is an estimate, not measured usage
     log: list[dict[str, Any]] = field(default_factory=list)
 
-    def add(self, *, tokens: int = 0, pages: int = 0, steps: int = 0, cost_usd: float = 0.0) -> None:
+    def add(
+        self, *, tokens: int = 0, pages: int = 0, steps: int = 0, cost_usd: float = 0.0, estimated_usd: float = 0.0
+    ) -> None:
+        self.estimated_usd += estimated_usd
         self.tokens += tokens
         self.pages += pages
         self.steps += steps
@@ -50,8 +54,11 @@ class BudgetState:
             "pages": self.pages,
             "steps": self.steps,
             "cost_usd": round(self.cost_usd, 6),
-            "max_cost_usd": self.budget.max_cost_usd,
+            "estimated_usd": round(self.estimated_usd, 6),
+            "max_cost_usd": round(self.budget.max_cost_usd, 6),
             "max_tokens": self.budget.max_tokens,
+            "max_pages": self.budget.max_pages,
+            "max_steps": self.budget.max_steps,
         }
 
 

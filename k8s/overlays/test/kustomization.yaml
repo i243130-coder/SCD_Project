@@ -15,6 +15,9 @@ images:
 - name: registry/tools
   newName: localhost:5001/tools
   newTag: dev
+- name: registry/scouts
+  newName: localhost:5001/scouts
+  newTag: dev
 - name: registry/kb
   newName: localhost:5001/kb
   newTag: dev
@@ -41,9 +44,6 @@ images:
   newTag: dev
 - name: registry/ui
   newName: localhost:5001/ui
-  newTag: dev
-- name: registry/scouts
-  newName: localhost:5001/scouts
   newTag: dev
 - name: registry/ingestion
   newName: localhost:5001/ingestion

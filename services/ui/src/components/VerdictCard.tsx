@@ -4,15 +4,18 @@ import type { DimensionScore, Verdict } from "../api";
 const COLORS: Record<string, string> = { GO: "bg-green-600", PIVOT: "bg-amber-500", "NO-GO": "bg-red-600", INSUFFICIENT_EVIDENCE: "bg-slate-500" };
 const ICON: Record<string, string> = { hackernews: "HN", github: "GH", producthunt: "PH", yc: "YC", reddit: "R" };
 
+export type EvidenceUrls = Record<string, { url: string; source: string; name?: string }>;
 export interface ChallengeResult { result: "defended" | "removed"; check: { reason: string }; verdict?: Verdict }
 
-export function VerdictCard({ v, evidenceUrls = {}, onApply, onChallenge }: {
+export function VerdictCard({ v, evidenceUrls = {}, onApply, onChallenge, onTrace }: {
   v: Verdict;
-  evidenceUrls?: Record<string, { url: string; source: string }>;
+  evidenceUrls?: EvidenceUrls;
   onApply?: (optionIndex: number) => void;
   onChallenge?: (s: DimensionScore) => Promise<ChallengeResult>;
+  onTrace?: (runId: string) => void;
 }) {
   const [challenges, setChallenges] = useState<Record<string, ChallengeResult>>({});
+  const [failed, setFailed] = useState<string | null>(null);
   const ie = v.verdict === "INSUFFICIENT_EVIDENCE";
   return (
     <article aria-label="verdict card" className="bg-white p-4 rounded shadow space-y-3">
@@ -51,15 +54,20 @@ export function VerdictCard({ v, evidenceUrls = {}, onApply, onChallenge }: {
                   {s.cache_hit && <span className="text-xs bg-green-100 px-1 rounded">cache hit</span>}
                   <div className="flex gap-1 flex-wrap">
                     {s.evidence_ids.map((id) => (
-                      <a key={id} href={evidenceUrls[id]?.url ?? "#"} target="_blank" rel="noreferrer" className="text-xs underline">
+                      <a key={id} href={evidenceUrls[id]?.url ?? "#"} target="_blank" rel="noreferrer" title={evidenceUrls[id]?.name} className="text-xs underline">
                         [{ICON[evidenceUrls[id]?.source ?? ""] ?? "src"}] {id}
                       </a>
                     ))}
                   </div>
                   {onChallenge && (
                     <button className="text-xs border px-1 rounded" onClick={async () => {
-                      const r = await onChallenge(s);
-                      setChallenges((c) => ({ ...c, [s.dimension]: r }));
+                      setFailed(null);
+                      try {
+                        const r = await onChallenge(s);
+                        setChallenges((c) => ({ ...c, [s.dimension]: r }));
+                      } catch (err) {
+                        setFailed(`Challenge failed: ${(err as Error).message}`);
+                      }
                     }}>Challenge</button>
                   )}
                   {challenges[s.dimension] && (
@@ -73,6 +81,7 @@ export function VerdictCard({ v, evidenceUrls = {}, onApply, onChallenge }: {
           </tbody>
         </table>
       )}
+      {failed && <p role="alert" className="text-red-600 text-sm">{failed}</p>}
       {v.sensitivity.flips.length > 0 && (
         <p className="text-xs">Flips: {v.sensitivity.flips.map((f) => `${f.perturbation} → ${f.verdict}`).join("; ")}</p>
       )}
@@ -89,6 +98,7 @@ export function VerdictCard({ v, evidenceUrls = {}, onApply, onChallenge }: {
       )}
       <footer className="text-xs text-slate-500">
         Thresholds GO≥{v.thresholds.T_go}, NO-GO&lt;{v.thresholds.T_no}, floor {v.thresholds.floor} · engine {v.versions.engine} · rubrics {v.versions.rubrics} · weights {v.versions.profile_weights}
+        {onTrace && v.run_id && <> · <button className="underline" onClick={() => onTrace(v.run_id)}>View trace</button></>}
         <br />Decision support, not a prediction of success.
       </footer>
     </article>

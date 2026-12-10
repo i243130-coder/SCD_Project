@@ -11,6 +11,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -18,6 +19,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+from ivcommon.spam import is_spam, spam_reason
 
 TRACKING = re.compile(r"^(utm_|ref$|ref_|fbclid|gclid|mc_)")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -90,7 +93,10 @@ def normalise(raw: dict[str, Any], fetched_at: str) -> dict[str, Any]:
 class CardStore:
     def __init__(self, cards: list[dict[str, Any]] | None = None) -> None:
         self.cards: dict[str, dict[str, Any]] = {c["id"]: c for c in cards or []}
-        self.by_name = {norm_name(c["name"]): c["id"] for c in self.cards.values() if norm_name(c["name"])}
+        self.by_name: dict[str, set[str]] = {}
+        for c in self.cards.values():
+            if nn := norm_name(c["name"]):
+                self.by_name.setdefault(nn, set()).add(c["id"])
 
     @staticmethod
     def _put_part(c: dict[str, Any], key: str, body: str, fetched_at: str) -> bool:
@@ -107,8 +113,20 @@ class CardStore:
     def remove(self, cid: str) -> None:
         card = self.cards.pop(cid)
         nn = norm_name(card["name"])
-        if self.by_name.get(nn) == cid:
-            del self.by_name[nn]
+        self.by_name.get(nn, set()).discard(cid)
+
+    def _find_twin(self, nn: str, source: str, url: str) -> str | None:
+        """A card with the same normalised name seen on ANOTHER platform (HN launch + GitHub repo = one product).
+        Same-platform name clashes are not merged: seven unrelated GitHub repos called "agents" are not one product,
+        and merging them made the result depend on the order the items arrived in (re-runs kept changing cards).
+        A card that already holds this url (merged on an earlier run) always wins, so re-runs find the same twin."""
+        ok = []
+        for i in self.by_name.get(nn, ()):
+            srcs = self.cards[i]["sources"]
+            has_url = any(s["url"] == url for s in srcs)
+            if has_url or source not in {s["platform"] for s in srcs}:
+                ok.append((not has_url, i))
+        return min(ok)[1] if ok else None
 
     def upsert(self, card: dict[str, Any]) -> str:
         """Returns 'added' | 'updated' | 'unchanged' | 'merged'. Re-running the same items changes nothing."""
@@ -117,7 +135,7 @@ class CardStore:
         if cur is not None:
             return "updated" if self._put_part(cur, key, body, card["fetched_at"]) else "unchanged"
         nn = norm_name(card["name"])
-        twin = self.by_name.get(nn) if len(nn) >= 4 else None
+        twin = self._find_twin(nn, card["source"], card["url"]) if len(nn) >= 4 else None
         if twin is not None:
             t = self.cards[twin]
             new_platform_source = not any(s["url"] == card["url"] for s in t["sources"])
@@ -127,33 +145,32 @@ class CardStore:
             return "merged" if new_platform_source else "updated" if changed else "unchanged"
         self.cards[card["id"]] = card
         if nn:
-            self.by_name[nn] = card["id"]
+            self.by_name.setdefault(nn, set()).add(card["id"])
         return "added"
-
-
-# Fake "cracked app" repos: random accounts re-hosting paid or well-known desktop apps ("Xmind Pro 2024 ... for
-# Windows 10/11"). They are piracy/malware bait, not products, and would show up as fake competitors. Measured on the
-# 2026-12-06 GitHub collection: 93 of 1,931 cards. The phrase is specific enough that we found no real project using it.
-SPAM = re.compile(r"\bfor Windows 10/11\b", re.I)
-
-
-def is_spam(item: dict[str, Any]) -> bool:
-    src = SOURCE_MAP.get(str(item.get("source")), "")
-    return src == "github" and bool(SPAM.search(f"{item.get('title') or item.get('name', '')} {item.get('text', '')}"))
 
 
 def ingest(raw_items: list[dict[str, Any]], store: CardStore, fetched_at: str | None = None) -> dict[str, Any]:
     fetched_at = fetched_at or datetime.now(UTC).isoformat()
     counts: Counter[str] = Counter()
     per_source: Counter[str] = Counter()
+    by_rule: Counter[str] = Counter()
     for cid in [cid for cid, c in store.cards.items() if is_spam(c)]:  # cards stored before the filter existed
+        by_rule[spam_reason(store.cards[cid]) or "?"] += 1
         store.remove(cid)
         counts["removed_spam"] += 1
+    latest: dict[tuple[str, str], dict[str, Any]] = {}
     for raw in raw_items:
         if not raw.get("url") or raw.get("source") not in SOURCE_MAP:
             counts["dropped_invalid"] += 1
             continue
-        if is_spam(raw):
+        # the same post fetched in several runs (one raw file per run) keeps only its newest text. Without this the
+        # older copy rewrote the card first and the newer one rewrote it back, so every re-run reported "updated".
+        k = (SOURCE_MAP[raw["source"]], str(raw.get("external_id") or raw["url"]))
+        counts["duplicate_raw"] += k in latest
+        latest[k] = raw
+    for raw in latest.values():
+        if rule := spam_reason(raw):
+            by_rule[rule] += 1
             counts["dropped_spam"] += 1
             continue
         res = store.upsert(normalise(raw, fetched_at))
@@ -166,7 +183,9 @@ def ingest(raw_items: list[dict[str, Any]], store: CardStore, fetched_at: str | 
         "dropped": counts["unchanged"] + counts["merged"],
         "merged": counts["merged"],
         "invalid": counts["dropped_invalid"],
+        "duplicate_raw": counts["duplicate_raw"],
         "spam": counts["dropped_spam"] + counts["removed_spam"],
+        "spam_by_rule": dict(by_rule),
         "added_per_source": dict(per_source),
         "total_cards": len(store.cards),
     }
@@ -179,10 +198,14 @@ def load_jsonl(p: Path) -> list[dict[str, Any]]:
 
 
 def write_snapshot(store: CardStore, p: Path) -> None:
+    """Atomic: write a temp file next to the target, then rename, so a reader never sees a half-written snapshot.
+    gzip mtime is fixed at 0, so the same cards always give the same bytes."""
     p.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(p, "wt", encoding="utf-8") as f:
+    tmp = p.with_name(p.name + ".tmp")
+    with open(tmp, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
         for c in sorted(store.cards.values(), key=lambda c: c["id"]):
-            f.write(json.dumps(c, sort_keys=True) + "\n")
+            gz.write((json.dumps(c, sort_keys=True) + "\n").encode("utf-8"))
+    os.replace(tmp, p)
 
 
 def count_table(store: CardStore) -> str:

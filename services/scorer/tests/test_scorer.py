@@ -3,6 +3,8 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
+from ivcommon.config import get_settings
+from ivcommon.http import internal_headers
 from ivcommon.metrics import FALLBACKS
 from ivcommon.schemas.core import ScoreRequest
 from src import main
@@ -74,6 +76,52 @@ def test_no_evidence_abstains_with_rule_backend():
 def test_prompt_wraps_data_and_has_rubric():
     msgs = build_messages(ScoreRequest.model_validate(REQ), "5: great")
     assert "<<<DATA" in msgs[1]["content"] and "untrusted" in msgs[0]["content"] and "5: great" in msgs[0]["content"]
+
+
+def rule(features, dim="demand_pain"):
+    req = REQ | {"features": features, "dimension": dim, "rubric": f"{dim}@v1"}
+    return client(RuleBackend()).post("/score", json=req).json()
+
+
+def test_demand_without_complaints_is_capped():
+    assert rule({"n_sources": 30, "trend_growth": 0.2})["score"] == 2.5
+    assert rule({"n_sources": 5, "complaint_sources": 3})["score"] > 4
+    assert rule({"close_products": 4}, "competition")["score"] < rule({"close_products": 1}, "competition")["score"]
+
+
+class Down:
+    name = "hosted:down"
+
+    async def generate(self, req, rubric_text):
+        raise ConnectionError("provider down")
+
+
+def test_provider_outage_falls_back_then_abstains():
+    ok = json.dumps({"score": 4, "confidence": 0.6, "evidence_ids": ["card_a#c0"], "reason": "ok"})
+    assert client(Down(), Scripted("fb", [ok])).post("/score", json=REQ).json()["score"] == 4
+    r = client(Down(), Down()).post("/score", json=REQ)
+    assert r.status_code == 200 and r.json()["abstained"]
+
+
+def test_usage_is_returned_and_evidence_is_capped():
+    class Paid(Scripted):
+        async def generate(self, req, rubric_text):
+            return (await super().generate(req, rubric_text))[0], {"tokens_in": 10, "tokens_out": 5, "cost_usd": 0.1}
+
+    ok = json.dumps({"score": 4, "confidence": 0.6, "evidence_ids": ["card_a#c0"], "reason": "ok"})
+    r = client(Paid("m", ["not json", ok])).post("/score", json=REQ).json()
+    assert r["extra"]["usage"] == {"tokens_in": 20, "tokens_out": 10, "cost_usd": 0.2}
+    many = ScoreRequest.model_validate(REQ | {"evidence": [EV[0] | {"evidence_id": f"e{i}"} for i in range(30)]})
+    assert build_messages(many, "")[1]["content"].count("(hackernews)") == 8
+
+
+def test_internal_token_is_required_when_set(monkeypatch):
+    c = client(RuleBackend())
+    monkeypatch.setattr(get_settings(), "internal_token", "s3cret")
+    assert c.post("/score", json=REQ).status_code == 401
+    assert c.get("/health").status_code == 200 and c.get("/metrics").status_code == 200
+    r = c.post("/score", json=REQ, headers=internal_headers())
+    assert r.status_code == 200 and json.loads(r.headers["x-llm-usage"])["tokens_in"] == 0
 
 
 def test_unknown_rubric_422():

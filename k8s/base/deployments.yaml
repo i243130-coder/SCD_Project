@@ -34,9 +34,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -50,8 +47,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -66,6 +63,21 @@ spec:
         volumeMounts:
         - name: tmp
           mountPath: /tmp
+        env:
+        - name: FORWARDED_ALLOW_IPS
+          value: '*'
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: JWT_SECRET
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
@@ -118,9 +130,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -134,8 +143,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -150,6 +159,19 @@ spec:
         volumeMounts:
         - name: tmp
           mountPath: /tmp
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: POSTGRES_PASSWORD
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
@@ -199,9 +221,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -216,9 +235,9 @@ spec:
         resources:
           requests:
             cpu: 100m
-            memory: 128Mi
+            memory: 96Mi
           limits:
-            cpu: 500m
+            cpu: '1'
             memory: 256Mi
         securityContext:
           runAsNonRoot: true
@@ -234,6 +253,13 @@ spec:
         - name: budgets
           mountPath: /config/budgets.yaml
           subPath: budgets.yaml
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
@@ -289,11 +315,10 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         - configMapRef:
             name: tools-allowlist
+        - configMapRef:
+            name: model-config
         readinessProbe:
           httpGet:
             path: /ready
@@ -307,8 +332,120 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
+        - name: LLM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: LLM_API_KEY
+              optional: true
+        - name: HOSTED_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: HOSTED_MODEL
+              optional: true
+        - name: GITHUB_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: GITHUB_TOKEN
+              optional: true
+        - name: PRODUCTHUNT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: PRODUCTHUNT_TOKEN
+              optional: true
+      volumes:
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tools
+  namespace: idea-validator
+spec:
+  selector:
+    app: tools
+  ports:
+  - port: 8000
+    targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scouts
+  namespace: idea-validator
+  labels: &id001
+    app: scouts
+    tier: internal
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: scouts
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: scouts
+        image: registry/scouts:set-by-deploy
+        ports:
+        - containerPort: 8000
+        envFrom:
+        - configMapRef:
+            name: service-urls
+        - configMapRef:
+            name: common-config
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 20
+          initialDelaySeconds: 10
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -323,18 +460,30 @@ spec:
         volumeMounts:
         - name: tmp
           mountPath: /tmp
+        - name: raw
+          mountPath: /data/raw
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
+      - name: raw
+        persistentVolumeClaim:
+          claimName: scout-raw
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: tools
+  name: scouts
   namespace: idea-validator
 spec:
   selector:
-    app: tools
+    app: scouts
   ports:
   - port: 8000
     targetPort: 8000
@@ -375,9 +524,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -392,10 +538,10 @@ spec:
         resources:
           requests:
             cpu: 100m
-            memory: 128Mi
-          limits:
-            cpu: 500m
             memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
         securityContext:
           runAsNonRoot: true
           runAsUser: 10001
@@ -410,6 +556,19 @@ spec:
         - name: snapshot
           mountPath: /data/snapshot
           readOnly: true
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: POSTGRES_PASSWORD
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
@@ -465,9 +624,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -482,10 +638,10 @@ spec:
         resources:
           requests:
             cpu: 100m
-            memory: 128Mi
+            memory: 512Mi
           limits:
-            cpu: 500m
-            memory: 256Mi
+            cpu: '1'
+            memory: 1Gi
         securityContext:
           runAsNonRoot: true
           runAsUser: 10001
@@ -500,6 +656,17 @@ spec:
         - name: snapshot
           mountPath: /data/snapshot
           readOnly: true
+        env:
+        - name: OMP_NUM_THREADS
+          value: '1'
+        - name: OPENBLAS_NUM_THREADS
+          value: '1'
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
@@ -555,9 +722,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -571,8 +735,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -587,6 +751,21 @@ spec:
         volumeMounts:
         - name: tmp
           mountPath: /tmp
+        env:
+        - name: LLM_BASE_URL
+          value: http://tools:8000/llm/v1
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
+        - name: HOSTED_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: HOSTED_MODEL
+              optional: true
       volumes:
       - name: tmp
         emptyDir: {}
@@ -639,9 +818,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -655,8 +831,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -671,6 +847,13 @@ spec:
         volumeMounts:
         - name: tmp
           mountPath: /tmp
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
@@ -723,9 +906,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -739,8 +919,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: '1'
-            memory: 2Gi
+            cpu: 100m
+            memory: 256Mi
           limits:
             cpu: '2'
             memory: 3Gi
@@ -763,6 +943,20 @@ spec:
           value: rule
         - name: MODEL_PATH
           value: /models/scorer.gguf
+        - name: LLM_BASE_URL
+          value: http://tools:8000/llm/v1
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
+        - name: HOSTED_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: HOSTED_MODEL
+              optional: true
       volumes:
       - name: tmp
         emptyDir: {}
@@ -818,9 +1012,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -834,8 +1025,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -853,6 +1044,13 @@ spec:
         - name: verdict-config
           mountPath: /config/verdict.yaml
           subPath: verdict.yaml
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
@@ -908,9 +1106,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -924,8 +1119,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -940,6 +1135,21 @@ spec:
         volumeMounts:
         - name: tmp
           mountPath: /tmp
+        env:
+        - name: LLM_BASE_URL
+          value: http://tools:8000/llm/v1
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
+        - name: HOSTED_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: HOSTED_MODEL
+              optional: true
       volumes:
       - name: tmp
         emptyDir: {}
@@ -992,9 +1202,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /ready
@@ -1008,8 +1215,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -1026,6 +1233,13 @@ spec:
           mountPath: /tmp
         - name: traces
           mountPath: /traces
+        env:
+        - name: INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: INTERNAL_TOKEN
+              optional: false
       volumes:
       - name: tmp
         emptyDir: {}
@@ -1081,9 +1295,6 @@ spec:
             name: service-urls
         - configMapRef:
             name: common-config
-        - secretRef:
-            name: app-secrets
-            optional: true
         readinessProbe:
           httpGet:
             path: /
@@ -1097,8 +1308,8 @@ spec:
           initialDelaySeconds: 10
         resources:
           requests:
-            cpu: 100m
-            memory: 128Mi
+            cpu: 50m
+            memory: 96Mi
           limits:
             cpu: 500m
             memory: 256Mi

@@ -136,6 +136,23 @@ async def add_version(idea_id: str, b: VersionCreate, s: AsyncSession = Depends(
     return {"idea_id": idea_id, "version": v.version}
 
 
+@router.get("/ideas/{idea_id}")
+async def get_idea(idea_id: str, s: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    i = await IdeaService(s).get(idea_id)
+    if i is None:
+        raise HTTPException(404, "idea not found")
+    return {"id": i.id, "user_id": i.user_id, "title": i.title, "source": i.source}
+
+
+@router.get("/ideas/{idea_id}/versions/{version}/run")
+async def version_run(idea_id: str, version: int, s: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    """The newest finished run of an idea version (what-if and challenge continue from its context)."""
+    r = await RunService(s).finished_for(idea_id, version)
+    if r is None:
+        raise HTTPException(404, "no finished run")
+    return _run_dict(r)
+
+
 @router.post("/ideas/{idea_id}/conversation")
 async def add_turn(idea_id: str, turn: dict[str, Any], s: AsyncSession = Depends(get_session)) -> dict[str, str]:
     await IdeaService(s).add_turn(idea_id, turn)

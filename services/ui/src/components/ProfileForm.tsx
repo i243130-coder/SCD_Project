@@ -24,8 +24,12 @@ export function ProfileForm({ initial, onSave }: { initial?: Profile | null; onS
     if (!(Number.isInteger(t) && t >= 1 && t <= 6)) errs.push("Team size must be 1-6");
     setErrors(errs);
     if (errs.length) return;
-    const saved = await onSave({ skills: split(skills), interests: split(interests), hours_per_week: h, weeks_available: w, team_size: t, compute, goal });
-    if (saved && saved.profile_version) setVersion(saved.profile_version);
+    try {
+      const saved = await onSave({ skills: split(skills), interests: split(interests), hours_per_week: h, weeks_available: w, team_size: t, compute, goal });
+      if (saved && saved.profile_version) setVersion(saved.profile_version);
+    } catch (err) {
+      setErrors([`Profile not saved: ${(err as Error).message}`]);
+    }
   };
   const field = "border p-2 w-full";
   return (

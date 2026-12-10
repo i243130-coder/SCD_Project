@@ -1,0 +1,117 @@
+# e2e: a full user session through the ingress (python scripts/e2e_test.py), part of the README Kubernetes steps
+# Code: branch feat/finish-agent-tasks (HEAD 5654220; its services are identical to 5235b0e) + the uncommitted bug fixes listed in the report, built and deployed by Jenkins from the throwaway clone iv-jenkins-src (final image tag 9645f4e). Produced by scripts kept outside the repo; output is unedited.
+# date: 2026-12-09 19:31:02 +0500   image tag: 9645f4e   base http://127.0.0.1:8088/api   No LLM key: rule/template backends.
+# command: PYTHONIOENCODING=utf-8 python scripts/e2e_test.py --out e2e.json   (JSON answers kept outside the repo)
+
+1. accounts and profile
+  PASS  no token is refused
+  PASS  profile saved
+  PASS  prompt injection refused
+   live events
+  PASS  a run needs a saved profile
+2. validate with clarifying answers
+  PASS  the event stream opens with a ticket
+  PASS  a ticket works once
+    asked q_scope: How big is the first version? (e.g. 'one core feature, web only' vs 'full platform')
+  idea, portfolio profile: PIVOT STABLE score=63.5 v1 cached=False 6.2s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {'floor': 'below floor: competition'}
+    demand_pain     2.5 conf=0.70 w=15.0 model=rule ev=3 | Rule-based: 14 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "Unpaid – AI payment reminders that verify, escalate, and auto-reply." [card_75d4
+    competition     0.5 conf=0.50 w=15.0 model=rule ev=3 | Rule-based: 4 close products found, 0 of them funded. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired
+    differentiation 2.5 conf=0.70 w=15.0 model=rule ev=3 | Rule-based: closest product similarity 0.4629, 0 complaints found. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance 
+    feasibility     5.0 conf=0.70 w=25.0 model=rule ev=3 | Rule-based: about 87 h of work for 360 available hours, skill match 0.6667. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I f
+    learning        3.0 conf=0.70 w=20.0 model=rule ev=3 | Rule-based: interest match 0.3333, new-skill share 0. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired
+    risk            5.0 conf=0.70 w=10.0 model=rule ev=3 | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired o
+    option 0: Narrow to one underserved segment the funded competitors ignore (raise competition by 3.5 (to 4)) -> GO 74.0
+    option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 2.5 (to 3)) -> GO 71.0
+  PASS  six scores
+  PASS  every cited evidence id has a source link  [6/6]
+    hackernews   Being a freelancer and never dealing with unpaid invoices ag https://news.ycombinator.com/item?id=45610428
+    hackernews   Show HN: Billdrip – Invoice scheduling with payment links an https://www.billdrip.com/
+    hackernews   Workbass: Free Invoice-Generating Software for Modern Busine https://news.ycombinator.com/item?id=46012153
+    hackernews   Unpaid – AI payment reminders that verify, escalate, and aut https://news.ycombinator.com/item?id=47082761
+    github       invoicerr                                                    https://github.com/invoicerr-app/invoicerr
+    hackernews   Show HN: Payment Hunter – AI-powered invoice reminders for f https://news.ycombinator.com/item?id=47362399
+3. what-if
+  after {'from_version': 1, 'option_index': 0}: PIVOT BORDERLINE score=68.0 v2 cached=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {'floor': 'below floor: competition'}
+    demand_pain     2.5 conf=0.70 w=15.0 model=rule ev=3 | Rule-based: 14 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "Unpaid – AI payment reminders that verify, escalate, and auto-reply." [card_75d4
+    competition     1.0 conf=0.50 w=15.0 model=rule ev=3 | Rule-based: 3 close products found, 0 of them funded. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired
+    differentiation 3.5 conf=0.70 w=15.0 model=rule ev=3 | Rule-based: closest product similarity 0.3419, 0 complaints found. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance 
+    feasibility     5.0 conf=0.70 w=25.0 model=rule ev=3 | Rule-based: about 87 h of work for 360 available hours, skill match 0.6667. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I f
+    learning        3.0 conf=0.70 w=20.0 model=rule ev=3 | Rule-based: interest match 0.3333, new-skill share 0. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired
+    risk            5.0 conf=0.70 w=10.0 model=rule ev=3 | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired o
+    option 0: Narrow to one underserved segment the funded competitors ignore (raise competition by 2 (to 3)) -> GO 74.0
+    option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 1 (to 2)) -> GO 71.0
+  PASS  what-if gives version 2
+    promised score 74.0, got 68.0
+4. challenge
+    demand_pain own reason: defended (quote found in the cited evidence)
+    competition own reason: defended (quote found in the cited evidence)
+  PASS  a claim that is not on the card is refused  [only a claim on the verdict card can be challenged, with the evidence it cites]
+5. same idea, other profile
+  idea, 8-hour beginner: NO-GO STABLE score=None v1 cached=False 2.1s
+    gates {'evidence': 'pass', 'feasibility': 'fail', 'risk': 'not_run', 'duplicate': 'not_run'} {'feasibility': 'needs 130h, has 8h (gap 122h)'}
+    demand_pain     2.5 conf=0.70 w=25.0 model=rule ev=3 | Rule-based: 14 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "Unpaid – AI payment reminders that verify, escalate, and auto-reply." [card_75d4
+    competition     0.5 conf=0.70 w=20.0 model=rule ev=3 | Rule-based: 5 close products found, 0 of them funded. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired
+    differentiation 2.5 conf=0.70 w=20.0 model=rule ev=3 | Rule-based: closest product similarity 0.5345, 0 complaints found. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance 
+    feasibility     0.5 conf=0.70 w=15.0 model=rule ev=3 | Rule-based: about 130 h of work for 8 available hours, skill match 0.25. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I free
+    learning        2.0 conf=0.70 w=5.0 model=rule ev=3 | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired of m
+    risk            5.0 conf=0.70 w=15.0 model=rule ev=3 | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Payment Hunter – AI-powered invoice reminders for freelancers. I freelance and got tired o
+    option 0: Plan more hours per week; Narrow to one underserved segment the funded competitors ignore; Cut the first version to one core feature on web only (add 30.5 hours/week (to 32.5) and raise competition by 4.5 (to 5) and raise feasibility by 3 (to 3.5)) -> GO 70.0
+  PASS  the profile changes the result
+  PASS  not served the other user's cached card
+6. the same request again is a cache hit
+  PASS  same verdict and score
+  PASS  served from the cache  [4.2s, first run 6.2s]
+7. an idea without evidence, approval refused and then given
+  nonsense, deep search declined: INSUFFICIENT_EVIDENCE STABLE score=None v1 cached=False 4.3s
+    gates {'evidence': 'fail', 'feasibility': 'not_run', 'risk': 'not_run', 'duplicate': 'not_run'} {'evidence': 'need >=3 independent sources on >=2 platforms, have 2 on 1'}
+    demand_pain     1.5 conf=0.60 w=15.0 model=rule ev=2 | Rule-based: 2 related cards on 1 platforms, 0 with complaint wording. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [ca
+    competition     4.5 conf=0.60 w=15.0 model=rule ev=2 | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [card_11c4bde0#c2]
+    differentiation 5.0 conf=0.60 w=15.0 model=rule ev=2 | Rule-based: closest product similarity 0, 0 complaints found. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [card_11c4b
+    feasibility     5.0 conf=0.60 w=25.0 model=rule ev=2 | Rule-based: about 100 h of work for 360 available hours, skill match 0. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [
+    learning        2.0 conf=0.60 w=20.0 model=rule ev=2 | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [card_11c4bde0#c2]
+    risk            5.0 conf=0.60 w=10.0 model=rule ev=2 | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [card_11c4bde0#c2]
+    missing: need >=3 independent sources on >=2 platforms, have 2 on 1
+  PASS  INSUFFICIENT_EVIDENCE without a score
+  PASS  it says what was missing
+  PASS  approval was asked before the deep search  [[{'action': 'deep_search', 'estimated_cost_usd': 0.03, 'current_spend': 0.0, 'budget_usd': 0.025, 'message': 'This step will cost about $0.030 (spent $0.000 of $0.025). Approve?'}]]
+  nonsense, deep search approved: INSUFFICIENT_EVIDENCE STABLE score=None v1 cached=False 6.3s
+    gates {'evidence': 'fail', 'feasibility': 'not_run', 'risk': 'not_run', 'duplicate': 'not_run'} {'evidence': 'need >=3 independent sources on >=2 platforms, have 2 on 1'}
+    demand_pain     1.5 conf=0.60 w=25.0 model=rule ev=2 | Rule-based: 2 related cards on 1 platforms, 0 with complaint wording. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [ca
+    competition     4.5 conf=0.60 w=20.0 model=rule ev=2 | Rule-based: 0 close products found, 0 of them funded. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [card_11c4bde0#c2]
+    differentiation 5.0 conf=0.60 w=20.0 model=rule ev=2 | Rule-based: closest product similarity 0, 0 complaints found. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [card_11c4b
+    feasibility     0.0 conf=0.60 w=15.0 model=rule ev=2 | Rule-based: about 100 h of work for 8 available hours, skill match 0. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [ca
+    learning        2.0 conf=0.60 w=5.0 model=rule ev=2 | Rule-based: interest match 0, new-skill share 0. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [card_11c4bde0#c2]
+    risk            5.0 conf=0.60 w=15.0 model=rule ev=2 | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "Show HN: Mrs Doubtfire explains AI – Fabrk.ai build custom AI agents quickly" [card_11c4bde0#c2]
+    missing: need >=3 independent sources on >=2 platforms, have 2 on 1
+  PASS  the approved run finishes
+8. discover
+    1. GO 82.5 Better system to manage chores, bills, and guests | Score 82.5; strongest differentiation, weakest demand_pain.
+    2. GO 77.5 Tool to know what, if any, bossware is installed and what is being tracked | Score 77.5; strongest differentiation, weakest demand_pain.
+    3. GO 74.5 Tool to manage their tasks effectively | Score 74.5; strongest feasibility, weakest competition.
+    4. INSUFFICIENT_EVIDENCE None Good app to manage allotments | Not enough evidence: need >=3 independent sources on >=2 platforms, have 1 on 1
+    dropped: []
+  PASS  discover gives ranked ideas  [26.9s ]
+  PASS  a discovered idea can be opened
+9. history, compare, other people's data
+  second idea: PIVOT STABLE score=65.5 v1 cached=False 6.2s
+    gates {'evidence': 'pass', 'feasibility': 'pass', 'risk': 'pass', 'duplicate': 'pass'} {'floor': 'below floor: competition'}
+    demand_pain     2.5 conf=0.70 w=15.0 model=rule ev=3 | Rule-based: 26 related cards on 3 platforms, 0 with complaint wording. Closest evidence: "I think for a long time, even if they are just about reviewing pull requests, a 
+    competition     0.0 conf=0.40 w=15.0 model=rule ev=3 | Rule-based: 8 close products found, 0 of them funded. Closest evidence: "no_human. From ticket to reviewed pull request no_human. From ticket to reviewed pull request. Fr
+    differentiation 3.0 conf=0.70 w=15.0 model=rule ev=3 | Rule-based: closest product similarity 0.4472, 0 complaints found. Closest evidence: "no_human. From ticket to reviewed pull request no_human. From ticket to reviewed pul
+    feasibility     5.0 conf=0.70 w=25.0 model=rule ev=3 | Rule-based: about 120 h of work for 360 available hours, skill match 0.125. Closest evidence: "no_human. From ticket to reviewed pull request no_human. From ticket to rev
+    learning        3.5 conf=0.70 w=20.0 model=rule ev=3 | Rule-based: interest match 0.3333, new-skill share 0.5. Closest evidence: "no_human. From ticket to reviewed pull request no_human. From ticket to reviewed pull request. 
+    risk            5.0 conf=0.70 w=10.0 model=rule ev=3 | Rule-based: 0 risk patterns found in the idea text. Closest evidence: "no_human. From ticket to reviewed pull request no_human. From ticket to reviewed pull request. Free
+    missing: scope: not answered; assumed a typical value
+    option 0: Narrow to one underserved segment the funded competitors ignore (raise competition by 2.5 (to 2.5)) -> GO 73.0
+    option 1: Narrow to one underserved segment the funded competitors ignore (raise competition by 1.5 (to 1.5)) -> GO 70.0
+  PASS  history lists the ideas  [8 ideas]
+  PASS  two versions in history
+  PASS  compare has six rows
+  PASS  another user cannot read it
+10. trace, metrics, drift
+  PASS  trace stored  [72464 bytes]
+  PASS  gateway metrics
+  PASS  drift report  [{'freshness': {'hackernews': {'cards': 12359, 'newest_fetched_at': '2026-12-09T14:21:08.121409+00:00', 'pct_last_30d': 100.0}, 'yc': {'cards': 672, 'newest_fetched_at': '2026-12-09T13:17:43.837780+00:00', 'pct_last_30d': 100.0}, 'github': {'cards': 5184, 'newest_fetched_at': '2026-12-09T13:42:46.547]
+0 check(s) failed
